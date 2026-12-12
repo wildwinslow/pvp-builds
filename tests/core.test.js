@@ -3,81 +3,32 @@ let pass = 0, fail = 0;
 const ok = (cond, n) => { if (cond) { pass++; console.log('  ok  ' + n); } else { fail++; console.log('  FAIL ' + n); } };
 const section = s => console.log('== ' + s + ' ==');
 
-section('formats');
+section('formats — leagues + Battle Frontier Master only');
 {
   ok(c.LEAGUE_IDS.join(',') === 'great,ultra,master', 'three open leagues');
-  ok(c.CUP_IDS.length === 15, 'fifteen cups: ' + c.CUP_IDS.length);
-  ok(c.FORMAT_IDS.length === 22, 'twenty-two formats total');
+  ok(c.FRONTIER_IDS.join(',') === 'bf_master', 'only Battle Frontier Master survives: ' + c.FRONTIER_IDS.join(','));
+  ok(c.FORMAT_IDS.length === 4, 'four formats total: ' + c.FORMAT_IDS.length);
   ok(c.FORMAT_IDS.every(id => c.FORMAT_NAMES[id]), 'every format has a display name');
-  ok(c.isCup('element') && !c.isCup('great'), 'isCup discriminates');
-  ok(c.isLeague('ultra') && !c.isLeague('retro'), 'isLeague discriminates');
+  ok(c.isFrontier('bf_master') && !c.isFrontier('great'), 'isFrontier discriminates');
+  ok(c.isLeague('ultra') && !c.isLeague('bf_master'), 'isLeague discriminates');
+  ok(typeof c.isCup === 'undefined', 'isCup is gone — cups are benched');
 }
 
-section('Battle Frontier');
+section('formatOrder');
 {
-  ok(c.FRONTIER_IDS.length === 4, 'four Battle Frontier formats');
-  ok(c.FRONTIER_IDS.join(',') === 'bf_aurora,bf_onyx,bf_ultra,bf_master', 'ids in order');
-  ok(c.FRONTIER_IDS.every(id => c.FORMAT_NAMES[id]), 'all have display names');
-  ok(c.FRONTIER_IDS.every(id => c.FORMAT_IDS.includes(id)), 'all are valid formats');
-  ok(c.isFrontier('bf_aurora') && !c.isFrontier('great'), 'isFrontier discriminates');
-  ok(!c.isCup('bf_onyx'), 'Battle Frontier is NOT a cup');
-  ok(!c.isLeague('bf_master'), 'and not a league either');
-}
-
-section('formatOrder — current cup first, Battle Frontier last');
-{
-  const none = c.formatOrder('');
-  ok(none.slice(0, 3).join(',') === 'great,ultra,master', 'leagues first');
-  ok(none.slice(-4).join(',') === 'bf_aurora,bf_onyx,bf_ultra,bf_master', 'frontier at the end');
-  ok(none.length === 22, 'all 22 formats: ' + none.length);
-  const withCup = c.formatOrder('jungle');
-  ok(withCup[0] === 'jungle', 'cup first');
-  ok(withCup.slice(-4).join(',') === c.FRONTIER_IDS.join(','), 'frontier still last');
-  ok(withCup.length === 22, 'still all formats');
-}
-
-section('defaultVisible — frontier always shows, other cups hidden');
-{
-  const v = c.defaultVisible('');
-  ok(v.length === 7, '3 leagues + 4 frontier: ' + v.length);
-  ok(v.includes('bf_aurora') && v.includes('bf_master'), 'frontier visible by default');
-  ok(!v.includes('element') && !v.includes('retro'), 'other cups hidden');
-  const withCup = c.defaultVisible('jungle');
-  ok(withCup.length === 8, 'cup adds one: ' + withCup.length);
-  ok(withCup[0] === 'jungle', 'cup is first');
-  ok(withCup.includes('bf_onyx'), 'frontier still visible');
-  ok(c.defaultVisible('bf_aurora').length === 7, 'a frontier id is not treated as a cup');
-}
-
-section('normalizeBuild with frontier formats');
-{
-  ok(c.normalizeBuild({ format: 'bf_onyx', species: 'Regirock' }).format === 'bf_onyx', 'frontier format kept');
-  ok(c.normalizeBuild({ format: 'nonsense' }).format === 'great', 'unknown still falls back');
-  const a = c.normalizeBuild({ format: 'bf_aurora', species: 'Dachsbun' });
-  const b = c.normalizeBuild({ format: 'bf_onyx', species: 'Dachsbun' });
-  ok(c.buildKey(a) !== c.buildKey(b), 'same Pokemon in two frontier formats is separate');
-}
-
-section('formatOrder — current cup goes first');
-{
-  const none = c.formatOrder('');
-  ok(none.slice(0, 3).join(',') === 'great,ultra,master', 'no cup: leagues first');
-  ok(none.length === 22, 'all formats present');
-  const withCup = c.formatOrder('jungle');
-  ok(withCup[0] === 'jungle', 'current cup is first');
-  ok(withCup.slice(1, 4).join(',') === 'great,ultra,master', 'leagues follow');
-  ok(withCup.length === 22, 'still all formats');
-  ok(withCup.filter(f => f === 'jungle').length === 1, 'cup not duplicated');
-  ok(c.formatOrder('nonsense')[0] === 'great', 'invalid cup falls back to leagues-first');
-  ok(c.formatOrder('great')[0] === 'great', 'a league id is not treated as a cup');
+  const order = c.formatOrder();
+  ok(order.join(',') === 'great,ultra,master,bf_master', 'leagues then frontier: ' + order.join(','));
+  ok(order.length === 4, 'four boards');
+  ok(c.formatOrder().length === c.formatOrder().length, 'deterministic');
 }
 
 section('normalizeBuild');
 {
-  const b = c.normalizeBuild({ format: 'jungle', species: '  piloswine ', form: ' Shadow ' });
-  ok(b.format === 'jungle', 'valid format kept');
-  ok(b.species === 'Piloswine', 'species normalised');
-  ok(b.form === 'shadow', 'form normalised');
+  const b = c.normalizeBuild({ format: 'bf_master', species: '  giratina ', form: ' Altered ' });
+  ok(b.format === 'bf_master', 'frontier format kept');
+  ok(b.species === 'Giratina', 'species normalised');
+  ok(b.form === 'altered', 'form normalised');
+  ok(c.normalizeBuild({ format: 'element' }).format === 'great', 'a benched cup id falls back to great');
   ok(c.normalizeBuild({ format: 'nonsense' }).format === 'great', 'unknown format falls back');
   ok(c.normalizeBuild({}).species === 'Unknown', 'blank species gets a default');
   ok(c.normalizeBuild({ species: 'z'.repeat(90) }).species.length === 40, 'species clamped');
@@ -108,8 +59,8 @@ section('buildKey — format + species + form is identity');
   const b = c.normalizeBuild({ format: 'great', species: ' azumarill ', form: 'NORMAL' });
   ok(c.buildKey(a) === c.buildKey(b), 'same entry despite case/padding');
   ok(c.buildKey(a) !== c.buildKey(c.normalizeBuild({ format: 'great', species: 'Azumarill', form: 'shadow' })), 'shadow differs');
-  ok(c.buildKey(a) !== c.buildKey(c.normalizeBuild({ format: 'ultra', species: 'Azumarill' })), 'different format differs');
-  ok(c.buildKey(a) !== c.buildKey(c.normalizeBuild({ format: 'jungle', species: 'Azumarill' })), 'different cup differs');
+  ok(c.buildKey(a) !== c.buildKey(c.normalizeBuild({ format: 'ultra', species: 'Azumarill' })), 'different league differs');
+  ok(c.buildKey(a) !== c.buildKey(c.normalizeBuild({ format: 'bf_master', species: 'Azumarill' })), 'frontier differs');
 }
 
 section('addBuild is pure and rejects duplicates');
@@ -122,7 +73,7 @@ section('addBuild is pure and rejects duplicates');
   try { c.addBuild(s1, { format: 'great', species: 'Azumarill', form: 'normal' }); } catch (e) { threw = true; }
   ok(threw, 'duplicate rejected');
   ok(c.addBuild(s1, { format: 'great', species: 'Azumarill', form: 'shadow' }).builds.length === 2, 'shadow allowed');
-  ok(c.addBuild(s1, { format: 'jungle', species: 'Azumarill' }).builds.length === 2, 'same species in a cup allowed');
+  ok(c.addBuild(s1, { format: 'bf_master', species: 'Azumarill' }).builds.length === 2, 'same species in frontier allowed');
 }
 
 section('setBuilt / setHave');
@@ -145,13 +96,14 @@ section('mergeCurated');
   const curated = {
     great: [{ species: 'Azumarill', form: 'normal', rank: 1 },
             { species: 'Quagsire', form: 'shadow', rank: 2 }],
-    jungle: [{ species: 'Piloswine', form: 'normal', rank: 1 }],
+    bf_master: [{ species: 'Giratina', form: 'altered', rank: 1 }],
   };
   const fresh = c.mergeCurated([], curated, 'great');
   ok(fresh.length === 2, 'all curated rows appear');
   ok(fresh.every(b => b.curated), 'flagged curated');
   ok(fresh[1].form === 'shadow', 'form preserved');
-  ok(fresh[0].id === fresh[0].id && fresh[0].id.startsWith('curated_'), 'deterministic curated id');
+  ok(fresh[0].id.startsWith('curated_'), 'deterministic curated id');
+  ok(c.mergeCurated([], curated, 'great')[0].id === fresh[0].id, 'id stable across calls');
 
   const mine = [{ ...c.normalizeBuild({ format: 'great', species: 'Azumarill', built: true }), id: 'mine1' }];
   const merged = c.mergeCurated(mine, curated, 'great');
@@ -160,9 +112,9 @@ section('mergeCurated');
   ok(mineRow && !mineRow.curated, 'your row is not flagged curated');
   ok(c.buildStatus(mineRow) === 'built', 'your toggle survives');
   ok(mineRow.rank === 1, 'your row borrows the curated rank');
-  ok(merged[0].id === 'mine1', 'your row sorts to the top by rank');
+  ok(merged[0].id === 'mine1', 'your row sorts to the top');
 
-  ok(c.mergeCurated([], curated, 'jungle').length === 1, 'cup gets its own rows');
+  ok(c.mergeCurated([], curated, 'bf_master').length === 1, 'frontier gets its own rows');
   ok(c.mergeCurated([], curated, 'ultra').length === 0, 'unlisted format is empty');
   ok(c.mergeCurated([], null, 'great').length === 0, 'null curated is safe');
 }
@@ -173,29 +125,41 @@ section('formatSummary');
     c.normalizeBuild({ format: 'great', species: 'Azumarill', built: true }),
     c.normalizeBuild({ format: 'great', species: 'Medicham', have: true }),
     c.normalizeBuild({ format: 'great', species: 'Lickitung' }),
-    c.normalizeBuild({ format: 'jungle', species: 'Piloswine' }),
+    c.normalizeBuild({ format: 'bf_master', species: 'Giratina' }),
   ];
   const great = c.formatSummary(builds, 'great');
   ok(great.built === 1 && great.buildable === 1 && great.missing === 1, 'great counts each state');
-  ok(great.total === 3, 'great excludes the cup');
-  ok(c.formatSummary(builds, 'jungle').total === 1, 'cup is separate');
+  ok(great.total === 3, 'great excludes frontier');
+  ok(c.formatSummary(builds, 'bf_master').total === 1, 'frontier is separate');
   ok(c.formatSummary([], 'great').total === 0, 'empty is safe');
 }
 
-section('export / import');
+section('export / import — v5, no currentCup');
 {
-  let s = { currentCup: 'jungle', builds: [] };
-  s = c.addBuild(s, { id: 'k', format: 'ultra', species: 'Giratina', form: 'altered', have: true });
+  let s = { builds: [] };
+  s = c.addBuild(s, { id: 'k', format: 'bf_master', species: 'Giratina', form: 'altered', have: true });
   const text = c.exportJSON(s);
-  ok(JSON.parse(text).v === 4, 'versioned 4');
+  ok(JSON.parse(text).v === 5, 'versioned 5');
+  ok(!('currentCup' in JSON.parse(text)), 'no currentCup field');
   const back = c.importJSON(text);
   ok(back.builds.length === 1, 'count survives');
-  ok(back.builds[0].format === 'ultra' && back.builds[0].form === 'altered', 'fields survive');
-  ok(back.currentCup === 'jungle', 'currentCup survives');
+  ok(back.builds[0].format === 'bf_master' && back.builds[0].form === 'altered', 'fields survive');
   ok(c.importJSON('{"builds":"nope"}').builds.length === 0, 'bad shape becomes empty');
-  ok(c.importJSON('{"currentCup":"bogus","builds":[]}').currentCup === '', 'invalid cup dropped');
   let threw = false; try { c.importJSON('not json'); } catch (e) { threw = true; }
   ok(threw, 'invalid JSON throws');
+}
+
+section('a v4 backup still imports (old cups are dropped, not fatal)');
+{
+  const v4 = JSON.stringify({
+    v: 4, currentCup: 'jungle',
+    builds: [{ id: 'old', format: 'element', species: 'Piloswine', form: 'normal', built: true }],
+  });
+  const back = c.importJSON(v4);
+  ok(back.builds.length === 1, 'the entry survives');
+  ok(back.builds[0].format === 'great', 'a benched cup format falls back to great');
+  ok(back.builds[0].built === true && back.builds[0].have === true, 'toggles survive');
+  ok(!('currentCup' in back), 'currentCup is not resurrected');
 }
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');

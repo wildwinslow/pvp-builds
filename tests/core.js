@@ -14,16 +14,13 @@
 
 const LEAGUE_IDS = ['great', 'ultra', 'master'];
 
-const CUP_IDS = ['element', 'fantasy', 'fossil', 'retro', 'jungle', 'sunshine',
-                 'kanto', 'johto', 'hoenn', 'sinnoh', 'galar', 'championship',
-                 'classic', 'premier', 'mega'];
+/* Battle Frontier is a Pokemon GO competitive thing of its own. PvPoke's
+   gamemaster currently lists only its Master format, so that's the one we track.
+   BENCHED 2026-12-12: the rotating cups, because PvPoke keeps serving data files
+   for retired cups — 10 of 15 bundled cups turned out to be dead snapshots. */
+const FRONTIER_IDS = ['bf_master'];
 
-/* Battle Frontier is a Pokemon GO competitive thing of its own (not the mainline
-   facility, and not an official league). It has four fixed formats rather than
-   a weekly rotation, so it gets its own group in the UI. */
-const FRONTIER_IDS = ['bf_aurora', 'bf_onyx', 'bf_ultra', 'bf_master'];
-
-const FORMAT_IDS = [...LEAGUE_IDS, ...CUP_IDS, ...FRONTIER_IDS];
+const FORMAT_IDS = [...LEAGUE_IDS, ...FRONTIER_IDS];
 
 const FORMAT_NAMES = {
   great: 'Great League', ultra: 'Ultra League', master: 'Master League',
@@ -31,9 +28,7 @@ const FORMAT_NAMES = {
   retro: 'Retro Cup', jungle: 'Jungle Cup', sunshine: 'Sunshine Cup',
   kanto: 'Kanto Cup', johto: 'Johto Cup', hoenn: 'Hoenn Cup',
   sinnoh: 'Sinnoh Cup', galar: 'Galar Cup', championship: 'Championship',
-  classic: 'Classic Cup', premier: 'Premier Cup', mega: 'Mega Cup',
-  bf_aurora: 'Battle Frontier: Aurora', bf_onyx: 'Battle Frontier: Onyx',
-  bf_ultra: 'Battle Frontier: Ultra', bf_master: 'Battle Frontier: Master',
+  bf_master: 'Battle Frontier: Master',
 };
 
 function clean(s) { return String(s || '').trim().toLowerCase(); }
@@ -52,31 +47,12 @@ function cleanName(s) {
 
 function bool(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
 
-function isCup(id) { return CUP_IDS.includes(id); }
 function isFrontier(id) { return FRONTIER_IDS.includes(id); }
 function isLeague(id) { return LEAGUE_IDS.includes(id); }
 
-/* Board order: current cup first (if set), then leagues, then other cups, then
-   Battle Frontier at the end — it's a separate circuit, not part of the rotation. */
-function formatOrder(currentCup) {
-  const cup = isCup(currentCup) ? currentCup : null;
-  const rest = CUP_IDS.filter(c => c !== cup);
-  const base = cup ? [cup, ...LEAGUE_IDS, ...rest] : [...LEAGUE_IDS, ...rest];
-  return [...base, ...FRONTIER_IDS];
-}
-
-/* Which formats show: leagues, the current cup, and always the Battle Frontier
-   group. The other 14 cups are "limited metas" and only appear when asked for.
-   The current cup ALWAYS shows — it's this week's actual meta. */
-function defaultVisible(currentCup) {
-  return formatOrder(currentCup).filter(f =>
-    LEAGUE_IDS.includes(f) || isFrontier(f) || f === currentCup);
-}
-
-function visibleFormats(currentCup, showLimited) {
-  return formatOrder(currentCup).filter(f =>
-    LEAGUE_IDS.includes(f) || isFrontier(f) || f === currentCup ||
-    (showLimited && isCup(f)));
+/* Leagues first, then Battle Frontier. */
+function formatOrder() {
+  return [...LEAGUE_IDS, ...FRONTIER_IDS];
 }
 
 function normalizeBuild(raw = {}) {
@@ -178,20 +154,17 @@ function formatSummary(builds, format) {
 }
 
 function exportJSON(state) {
-  return JSON.stringify({ v: 4, currentCup: state.currentCup || '', builds: state.builds }, null, 2);
+  return JSON.stringify({ v: 5, builds: state.builds }, null, 2);
 }
 
 function importJSON(text) {
   const raw = JSON.parse(text);
   if (!raw || typeof raw !== 'object') throw new Error('not an object');
-  return {
-    currentCup: isCup(raw.currentCup) ? raw.currentCup : '',
-    builds: (Array.isArray(raw.builds) ? raw.builds : []).map(normalizeBuild),
-  };
+  return { builds: (Array.isArray(raw.builds) ? raw.builds : []).map(normalizeBuild) };
 }
 
-module.exports = { LEAGUE_IDS, CUP_IDS, FRONTIER_IDS, FORMAT_IDS, FORMAT_NAMES,
-                   clean, cleanForm, cleanName, isCup, isLeague, isFrontier,
-                   formatOrder, defaultVisible, visibleFormats, normalizeBuild, buildStatus,
+module.exports = { LEAGUE_IDS, FRONTIER_IDS, FORMAT_IDS, FORMAT_NAMES,
+                   clean, cleanForm, cleanName, isLeague, isFrontier,
+                   formatOrder, normalizeBuild, buildStatus,
                    buildKey, addBuild, removeBuild, setBuilt, setHave, mergeCurated,
                    formatSummary, exportJSON, importJSON };
