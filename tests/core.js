@@ -1,17 +1,33 @@
 /* Pure core for the PvP build tracker. No DOM — so tests can require it.
    index.html mirrors this block; keep the two in sync.
 
-   DESIGN (revised three times on 2026-12-12):
-   v1 tracked a species inventory with move lists and derived states by comparing
-      builds against it — you had to enter every Pokemon you own to make it work.
-   v2 was a build checklist with movesets.
-   v3 (this): movesets aren't the point. A build is league + Pokemon + form, plus
-      two toggles: `have` (do I own it) and `built` (did I make this build).
-      The three states fall out of those two booleans.
+   DESIGN (revised 2026-12-12):
+   A build is format + Pokemon + form, plus two toggles: `have` (do I own it) and
+   `built` (did I make this build). The three states fall out of those two booleans.
+   Movesets are deliberately not tracked.
+
+   A "format" is any PvPoke ranking category: the three open leagues plus every cup.
+   Cups rotate weekly, so the app has a `currentCup` setting that decides which cup
+   gets shown first.
 
    Invariant: built => have. You cannot have built something you do not own. */
 
-const LEAGUES = ['great', 'ultra', 'master'];
+const LEAGUE_IDS = ['great', 'ultra', 'master'];
+
+const CUP_IDS = ['element', 'fantasy', 'fossil', 'retro', 'jungle', 'sunshine',
+                 'kanto', 'johto', 'hoenn', 'sinnoh', 'galar', 'championship',
+                 'classic', 'premier', 'mega'];
+
+const FORMAT_IDS = [...LEAGUE_IDS, ...CUP_IDS];
+
+const FORMAT_NAMES = {
+  great: 'Great League', ultra: 'Ultra League', master: 'Master League',
+  element: 'Element Cup', fantasy: 'Fantasy Cup', fossil: 'Fossil Cup',
+  retro: 'Retro Cup', jungle: 'Jungle Cup', sunshine: 'Sunshine Cup',
+  kanto: 'Kanto Cup', johto: 'Johto Cup', hoenn: 'Hoenn Cup',
+  sinnoh: 'Sinnoh Cup', galar: 'Galar Cup', championship: 'Championship',
+  classic: 'Classic Cup', premier: 'Premier Cup', mega: 'Mega Cup',
+};
 
 function clean(s) { return String(s || '').trim().toLowerCase(); }
 
@@ -29,6 +45,16 @@ function cleanName(s) {
 
 function bool(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
 
+function isCup(id) { return CUP_IDS.includes(id); }
+function isLeague(id) { return LEAGUE_IDS.includes(id); }
+
+/* The board order: current cup first (if set), then leagues, then other cups. */
+function formatOrder(currentCup) {
+  const cup = isCup(currentCup) ? currentCup : null;
+  const rest = CUP_IDS.filter(c => c !== cup);
+  return cup ? [cup, ...LEAGUE_IDS, ...rest] : [...LEAGUE_IDS, ...rest];
+}
+
 function normalizeBuild(raw = {}) {
   const now = Date.now();
   const built = bool(raw.built);
@@ -36,7 +62,7 @@ function normalizeBuild(raw = {}) {
   const have = built ? true : bool(raw.have);
   return {
     id: String(raw.id || 'bld_' + now + '_' + Math.random().toString(36).slice(2, 7)),
-    league: LEAGUES.includes(raw.league) ? raw.league : 'great',
+    format: FORMAT_IDS.includes(raw.format) ? raw.format : 'great',
     species: cleanName(raw.species) || 'Unknown',
     form: cleanForm(raw.form),
     built,
@@ -53,17 +79,16 @@ function buildStatus(build) {
   return build.have ? 'buildable' : 'missing';
 }
 
-/* Identity: same league + species + form is the same entry. A second Azumarill in
-   Great League would be noise in a checklist — you either built it or you didn't. */
+/* Identity: same format + species + form is the same entry. */
 function buildKey(build) {
-  return [build.league, clean(build.species), cleanForm(build.form)].join('::');
+  return [build.format, clean(build.species), cleanForm(build.form)].join('::');
 }
 
 function addBuild(state, raw) {
   const b = normalizeBuild(raw);
   const key = buildKey(b);
   if (state.builds.some(x => buildKey(x) === key)) {
-    throw new Error('that Pokemon is already on this league');
+    throw new Error('that Pokemon is already on this format');
   }
   return { ...state, builds: [...state.builds, b] };
 }
@@ -95,69 +120,53 @@ function setHave(state, id, have) {
   };
 }
 
-/* Overlay the bundled PvPoke top 100 onto a league's entries.
-   A curated row you already have is shown once, using YOUR entry, so your toggles
-   always win. A curated row you haven't added appears as 'missing' and is flagged
-   `curated` so the UI can mark it — and so a tap can promote it into your list. */
-function mergeCurated(builds, curated, league) {
-  const mine = (builds || []).filter(b => b.league === league);
-  const byKey = new Map(mine.map(b => [buildKey(b), b]));
+/* Overlay the bundled PvPoke top 100 onto a format's entries.
+   A curated row you already have keeps YOUR entry and toggles but borrows the
+   curated rank, so it sorts where it belongs. Rows you don't have appear as
+   'missing' and are flagged `curated`. */
+function mergeCurated(builds, curated, format) {
+  const mine = (builds || []).filter(b => b.format === format);
   const rows = mine.map(b => ({ ...b }));
   const rowByKey = new Map(rows.map(b => [buildKey(b), b]));
-
-  for (const c of ((curated || {})[league] || [])) {
-    const probe = normalizeBuild({ league, species: c.species, form: c.form });
+  for (const c of ((curated || {})[format] || [])) {
+    const probe = normalizeBuild({ format, species: c.species, form: c.form });
     const key = buildKey(probe);
     const existing = rowByKey.get(key);
-    if (existing) {
-      // You already have it: keep YOUR entry and toggles, but borrow the curated
-      // rank so it sorts where it belongs instead of falling to the bottom.
-      existing.rank = c.rank;
-      continue;
-    }
+    if (existing) { existing.rank = c.rank; continue; }
     // Deterministic id: normalizeBuild invents a random one, which would change
     // on every render and make a clicked curated row impossible to find again.
     const added = { ...probe, id: 'curated_' + key, curated: true, rank: c.rank };
     rows.push(added);
     rowByKey.set(key, added);
   }
-
   return rows.sort((a, b) =>
     (a.rank || 999) - (b.rank || 999) || a.species.localeCompare(b.species));
 }
 
-/* Promote a curated row into your saved list, preserving its rank. */
-function adoptCurated(state, id) {
-  const found = (state.builds || []).find(b => b.id === id);
-  if (found) return state;
-  throw new Error('curated rows are added by tapping them, not by id');
-}
-
-function leagueSummary(builds, league) {
-  const sum = { league, built: 0, buildable: 0, missing: 0, total: 0 };
+function formatSummary(builds, format) {
+  const sum = { format, built: 0, buildable: 0, missing: 0, total: 0 };
   for (const b of builds || []) {
-    if (league && b.league !== league) continue;
+    if (format && b.format !== format) continue;
     sum[buildStatus(b)]++;
     sum.total++;
   }
   return sum;
 }
 
-function allLeagueSummaries(builds) {
-  return LEAGUES.map(l => leagueSummary(builds, l));
-}
-
 function exportJSON(state) {
-  return JSON.stringify({ v: 3, builds: state.builds }, null, 2);
+  return JSON.stringify({ v: 4, currentCup: state.currentCup || '', builds: state.builds }, null, 2);
 }
 
 function importJSON(text) {
   const raw = JSON.parse(text);
   if (!raw || typeof raw !== 'object') throw new Error('not an object');
-  return { builds: (Array.isArray(raw.builds) ? raw.builds : []).map(normalizeBuild) };
+  return {
+    currentCup: isCup(raw.currentCup) ? raw.currentCup : '',
+    builds: (Array.isArray(raw.builds) ? raw.builds : []).map(normalizeBuild),
+  };
 }
 
-module.exports = { LEAGUES, clean, cleanForm, cleanName, normalizeBuild, buildStatus,
+module.exports = { LEAGUE_IDS, CUP_IDS, FORMAT_IDS, FORMAT_NAMES, clean, cleanForm,
+                   cleanName, isCup, isLeague, formatOrder, normalizeBuild, buildStatus,
                    buildKey, addBuild, removeBuild, setBuilt, setHave, mergeCurated,
-                   adoptCurated, leagueSummary, allLeagueSummaries,
-                   exportJSON, importJSON };
+                   formatSummary, exportJSON, importJSON };

@@ -24,12 +24,9 @@ REPO = '/opt/data/pvp-builds'
 CURATED = os.path.join(REPO, 'curated.json')
 INDEX = os.path.join(REPO, 'index.html')
 SCRATCH = '/tmp/curated_candidate.json'
-LEAGUES = ['great', 'ultra', 'master']
-TOP_N = 100
 
 sys.path.insert(0, os.path.join(REPO, 'tools'))
-from build_curated import LEAGUES as SRC_LEAGUES, TOP_N as SRC_TOP_N, split_species  # noqa: E402
-import urllib.request  # noqa: E402
+from build_curated import FORMATS, TOP_N, curate, fetch  # noqa: E402
 
 
 def run(args):
@@ -37,31 +34,11 @@ def run(args):
     return subprocess.run(args, cwd=REPO, capture_output=True, text=True)
 
 
-def fetch_league(cp):
-    url = 'https://pvpoke.com/data/rankings/all/overall/rankings-%d.json' % cp
-    # PvPoke rejects Python's default user-agent with a 403.
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.load(resp)
-
-
 def build_candidate():
     """Fetch and shape the new list. Writes only to /tmp."""
     out = {}
-    for league, cp in SRC_LEAGUES.items():
-        data = fetch_league(cp)
-        seen = set()
-        rows = []
-        for entry in data:
-            if len(rows) >= SRC_TOP_N:
-                break
-            species, form = split_species(entry['speciesId'], entry.get('speciesName'))
-            key = (species.lower(), form.lower())
-            if key in seen:
-                continue
-            seen.add(key)
-            rows.append({'species': species, 'form': form, 'rank': len(rows) + 1})
-        out[league] = rows
+    for fmt_id in FORMATS:
+        out[fmt_id] = curate(fetch(fmt_id))
     with open(SCRATCH, 'w') as f:
         json.dump(out, f, separators=(',', ':'))
     return out
@@ -78,32 +55,32 @@ def current_blob():
 def validate(cur):
     """Hard gates. Anything unexpected aborts before the repo is touched."""
     problems = []
-    for league in LEAGUES:
-        rows = cur.get(league)
+    for fmt_id in FORMATS:
+        rows = cur.get(fmt_id)
         if not isinstance(rows, list):
-            problems.append('%s: missing or not a list' % league)
+            problems.append('%s: missing or not a list' % fmt_id)
             continue
         if len(rows) != TOP_N:
-            problems.append('%s: expected %d rows, got %d' % (league, TOP_N, len(rows)))
+            problems.append('%s: expected %d rows, got %d' % (fmt_id, TOP_N, len(rows)))
         bad = [r for r in rows
                if not r.get('species') or not isinstance(r.get('rank'), int)]
         if bad:
-            problems.append('%s: malformed row %r' % (league, bad[0]))
+            problems.append('%s: malformed row %r' % (fmt_id, bad[0]))
         keys = [(r['species'].lower(), r['form'].lower()) for r in rows
                 if r.get('species') and r.get('form')]
         if len(set(keys)) != len(keys):
-            problems.append('%s: duplicate species+form entries' % league)
+            problems.append('%s: duplicate species+form entries' % fmt_id)
     return problems
 
 
 def diff(old_cur, new_cur):
     out = []
-    for league in LEAGUES:
-        o = {(r['species'], r['form']) for r in old_cur.get(league, [])}
-        n = {(r['species'], r['form']) for r in new_cur.get(league, [])}
+    for fmt_id in FORMATS:
+        o = {(r['species'], r['form']) for r in old_cur.get(fmt_id, [])}
+        n = {(r['species'], r['form']) for r in new_cur.get(fmt_id, [])}
         entered, left = sorted(n - o), sorted(o - n)
         if entered or left:
-            out.append((league, entered, left))
+            out.append((fmt_id, entered, left))
     return out
 
 
@@ -137,7 +114,6 @@ def main():
 
     changes = diff(old_cur, new_cur)
 
-    # only now do we write into the repo
     src = open(INDEX).read()
     src = re.sub(r'const CURATED = \{.*?\};\n',
                  'const CURATED = ' + new_blob + ';\n', src, count=1, flags=re.S)
@@ -159,9 +135,9 @@ def main():
         raise SystemExit('ABORT: push failed, repo restored:\n' + p.stderr.strip()[:400])
 
     lines = ['PvPoke meta changed - curated list updated and live.']
-    for league, entered, left in changes:
+    for fmt_id, entered, left in changes:
         lines.append('')
-        lines.append('%s:' % league.upper())
+        lines.append('%s:' % FORMATS[fmt_id][0].upper())
         if entered:
             lines.append('  in:  ' + ', '.join(label(x) for x in entered[:8]) +
                          (' ...' if len(entered) > 8 else ''))
