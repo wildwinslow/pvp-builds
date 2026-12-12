@@ -65,11 +65,18 @@ function formatOrder(currentCup) {
   return [...base, ...FRONTIER_IDS];
 }
 
-/* Which formats show without expanding: leagues, the current cup, and always
-   the Battle Frontier group (it's the circuit you asked to see by default). */
+/* Which formats show: leagues, the current cup, and always the Battle Frontier
+   group. The other 14 cups are "limited metas" and only appear when asked for.
+   The current cup ALWAYS shows — it's this week's actual meta. */
 function defaultVisible(currentCup) {
   return formatOrder(currentCup).filter(f =>
     LEAGUE_IDS.includes(f) || isFrontier(f) || f === currentCup);
+}
+
+function visibleFormats(currentCup, showLimited) {
+  return formatOrder(currentCup).filter(f =>
+    LEAGUE_IDS.includes(f) || isFrontier(f) || f === currentCup ||
+    (showLimited && isCup(f)));
 }
 
 function normalizeBuild(raw = {}) {
@@ -185,6 +192,6 @@ function importJSON(text) {
 
 module.exports = { LEAGUE_IDS, CUP_IDS, FRONTIER_IDS, FORMAT_IDS, FORMAT_NAMES,
                    clean, cleanForm, cleanName, isCup, isLeague, isFrontier,
-                   formatOrder, defaultVisible, normalizeBuild, buildStatus,
+                   formatOrder, defaultVisible, visibleFormats, normalizeBuild, buildStatus,
                    buildKey, addBuild, removeBuild, setBuilt, setHave, mergeCurated,
                    formatSummary, exportJSON, importJSON };

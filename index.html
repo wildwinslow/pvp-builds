@@ -76,7 +76,8 @@
   .cupbadge { display:inline-block; font-size:10px; letter-spacing:.08em; text-transform:uppercase;
               background:var(--accent); color:#1a1206; border-radius:4px; padding:2px 6px;
               margin-left:8px; font-weight:700; vertical-align:middle; }
-  .showall { display:block; width:100%; margin:4px 0 16px; padding:10px; color:var(--dim); }
+  #limitedToggle { font-size:13px; color:var(--dim); }
+  #limitedToggle.on { border-color:var(--accent); color:var(--ink); }
 
   .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--dim); margin-top:12px; }
   .legend b { color:var(--ink); font-weight:600; }
@@ -94,6 +95,7 @@
       <button id="modeMine" class="on">My list</button>
       <button id="modeAll">PvPoke top 100</button>
     </div>
+    <button id="limitedToggle" title="Show or hide the 14 rotating cups you aren't playing this week">Limited metas: off</button>
     <span class="sp"></span>
     <button id="export">Export</button>
     <button id="importBtn">Import</button>
@@ -139,7 +141,7 @@
   </div>
 
   <div id="boards"></div>
-  <button class="showall" id="showAll">Show all 15 cups</button>
+
 
   <div class="panel">
     <h2>How the three states work</h2>
@@ -215,6 +217,14 @@ function defaultVisible(currentCup) {
     LEAGUE_IDS.includes(f) || isFrontier(f) || f === currentCup);
 }
 
+/* Leagues, Battle Frontier and this week's cup always show. The other 14 cups are
+   "limited metas" and only appear when the toggle is on. */
+function visibleFormats(currentCup, showLimited) {
+  return formatOrder(currentCup).filter(f =>
+    LEAGUE_IDS.includes(f) || isFrontier(f) || f === currentCup ||
+    (showLimited && isCup(f)));
+}
+
 function normalizeBuild(raw = {}) {
   const now = Date.now();
   const built = bool(raw.built);
@@ -272,7 +282,8 @@ function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
 
 let state = load();
 let showCurated = false;
-let showAllCups = false;
+let showLimited = false;
+try { showLimited = localStorage.getItem('pvp.builds.ui') === 'limited'; } catch (e) {}
 const $ = id => document.getElementById(id);
 
 /* innerHTML safety: every interpolated string passes through esc(); counts, ranks
@@ -341,16 +352,14 @@ function renderFormat(format) {
 }
 
 function render() {
-  const order = formatOrder(state.currentCup);
-  const visible = showAllCups ? order : defaultVisible(state.currentCup);
+  const visible = visibleFormats(state.currentCup, showLimited);
 
   $('boards').innerHTML = visible.map(renderFormat).join('');
   $('modeMine').className = showCurated ? '' : 'on';
   $('modeAll').className = showCurated ? 'on' : '';
   $('cupSel').value = state.currentCup;
-  const hidden = order.length - visible.length;
-  $('showAll').hidden = hidden === 0;
-  $('showAll').textContent = showAllCups ? 'Hide other cups' : `Show all 15 cups (${hidden} hidden)`;
+  $('limitedToggle').textContent = showLimited ? 'Limited metas: on' : 'Limited metas: off';
+  $('limitedToggle').className = showLimited ? 'on' : '';
 }
 
 /* =====================================================================
@@ -379,7 +388,14 @@ function render() {
    ===================================================================== */
 $('modeMine').addEventListener('click', () => { showCurated = false; render(); });
 $('modeAll').addEventListener('click', () => { showCurated = true; render(); });
-$('showAll').addEventListener('click', () => { showAllCups = !showAllCups; render(); });
+$('limitedToggle').addEventListener('click', () => {
+  showLimited = !showLimited;
+  try { localStorage.setItem('pvp.builds.ui', showLimited ? 'limited' : ''); } catch (e) {}
+  render();
+  say(showLimited
+    ? 'Limited metas shown — all 15 cups.'
+    : 'Limited metas hidden — leagues, Battle Frontier, and this week\'s cup only.');
+});
 
 $('cupSel').addEventListener('change', e => {
   state = { ...state, currentCup: isCup(e.target.value) ? e.target.value : '' };
