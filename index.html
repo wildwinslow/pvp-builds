@@ -18,6 +18,16 @@
            padding:16px; margin-bottom:16px; }
   .panel h2 { font-size:13px; letter-spacing:.1em; text-transform:uppercase;
               color:var(--dim); margin:0 0 4px; font-weight:600; }
+  .phead { display:flex; align-items:flex-start; gap:10px; }
+  .phead .ptitle { flex:1; min-width:0; }
+  .arrow { flex:none; width:30px; height:30px; border-radius:6px; border:1px solid var(--line);
+           background:#000; color:var(--dim); font-size:13px; line-height:1; padding:0;
+           cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .arrow:hover { color:var(--ink); border-color:var(--accent); }
+  .arrow .chev { display:inline-block; transition:transform .15s ease; }
+  .panel.collapsed .chev { transform:rotate(-90deg); }
+  .panel.collapsed .count { margin-bottom:0; }
+  .panel.collapsed .cols { display:none; }
   .count { color:var(--dim); font-size:12px; margin-bottom:12px; }
   code { background:#000; padding:1px 5px; border-radius:4px; font-size:13px; }
   .foot { color:var(--dim); font-size:12px; text-align:center; margin-top:28px; }
@@ -249,6 +259,15 @@ function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
 let state = load();
 let showCurated = false;
 
+/* Which boards are collapsed. Stored under its own key so toggling a board can
+   never touch the build data. */
+const COLLAPSE_KEY = 'pvp.builds.collapsed';
+let collapsed = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '[]');
+  if (Array.isArray(saved)) collapsed = new Set(saved.filter(f => FORMAT_IDS.includes(f)));
+} catch (e) { collapsed = new Set(); }
+
 const $ = id => document.getElementById(id);
 
 /* innerHTML safety: every interpolated string passes through esc(); counts, ranks
@@ -300,11 +319,19 @@ function renderFormat(format) {
   const rows = rowsFor(format);
   const groups = { built: [], buildable: [], missing: [] };
   for (const b of rows) groups[buildStatus(b)].push(b);
-  return `<div class="panel" data-format="${esc(format)}">
-    <h2>${esc(FORMAT_NAMES[format])}</h2>
-    <div class="count">${rows.length} Pokémon &middot;
-      ${groups.built.length} built, ${groups.buildable.length} buildable,
-      ${groups.missing.length} missing</div>
+  const isCollapsed = collapsed.has(format);
+  return `<div class="panel${isCollapsed ? ' collapsed' : ''}" data-format="${esc(format)}">
+    <div class="phead">
+      <div class="ptitle">
+        <h2>${esc(FORMAT_NAMES[format])}</h2>
+        <div class="count">${rows.length} Pokémon &middot;
+          ${groups.built.length} built, ${groups.buildable.length} buildable,
+          ${groups.missing.length} missing</div>
+      </div>
+      <button class="arrow" data-collapse="${esc(format)}"
+              aria-expanded="${isCollapsed ? 'false' : 'true'}"
+              title="${isCollapsed ? 'expand' : 'collapse'} this format"><span class="chev">▾</span></button>
+    </div>
     <div class="cols">
       ${column('built', 'Built', groups.built, 'nothing built yet')}
       ${column('can', 'Buildable', groups.buildable, 'nothing waiting on a TM')}
@@ -366,6 +393,17 @@ $('bAdd').addEventListener('click', () => {
    your list yet, promote it first (keeping its rank), then apply the switch. */
 $('boards').addEventListener('click', e => {
   const t = e.target.dataset || {};
+
+  // collapse arrow — handled first so it never falls through to the toggles
+  const fmt = e.target.closest && e.target.closest('[data-collapse]');
+  if (fmt) {
+    const id = fmt.dataset.collapse;
+    if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+    try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...collapsed])); } catch (err) {}
+    render();
+    return;
+  }
+
   const kind = t.have ? 'have' : t.built ? 'built' : t.del ? 'del' : null;
   if (!kind) return;
   const id = t.have || t.built || t.del;
