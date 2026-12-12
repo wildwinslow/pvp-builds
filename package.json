@@ -1,0 +1,9 @@
+{
+  "name": "pvp-builds",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Track which Pokemon GO PvP builds you have, could build, and are missing - per league.",
+  "scripts": {
+    "test": "node tests/core.test.js"
+  }
+}
