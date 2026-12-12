@@ -43,13 +43,64 @@
   .build .need { color:var(--can); font-size:12px; margin-top:3px; }
   .build .note { color:var(--dim); font-size:12px; font-style:italic; margin-top:3px; }
 
-  @media (max-width:700px) { .cols { grid-template-columns:1fr; } }
+  /* ---- add-owned form ---- */
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
+  .field { display:flex; flex-direction:column; gap:4px; }
+  .field label { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); }
+  input { background:#000; color:var(--ink); border:1px solid var(--line);
+          border-radius:6px; padding:8px 10px; font:inherit; font-size:15px; }
+  input:focus { outline:none; border-color:var(--accent); }
+  #oSpecies { width:180px; } #oForm { width:130px; } #oMoves { width:260px; }
+  button { font:inherit; cursor:pointer; border-radius:6px; border:1px solid var(--line);
+           background:#000; color:var(--ink); padding:8px 14px; }
+  button.primary { background:var(--accent); color:#1a1206; border-color:var(--accent); font-weight:600; }
+  button.ghost { color:var(--dim); }
+  .hint { color:var(--dim); font-size:12px; margin:-4px 0 10px; }
+  #msg { color:var(--dim); font-size:13px; }
+
+  /* ---- owned list ---- */
+  .own { display:flex; align-items:center; gap:10px; padding:8px 0;
+         border-bottom:1px solid var(--line); font-size:14px; }
+  .own:last-child { border-bottom:none; }
+  .own .nm { font-weight:600; min-width:150px; }
+  .own .nm .form { color:var(--accent); font-weight:400; font-size:12px; }
+  .own .mv { color:var(--dim); font-size:12px; flex:1; min-width:0; }
+  .own .del { color:var(--dim); background:none; border:none; padding:4px 8px; font-size:12px; }
+  .own .del:hover { color:var(--missing); }
+  .none { color:var(--dim); font-size:13px; padding:14px 4px; text-align:center; }
+
+  @media (max-width:700px) { .cols { grid-template-columns:1fr; } #oMoves { width:100%; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>⚔️ PVP <span class="n">BUILDS</span></h1>
   <div class="sub">What you have, what you could build, what you're missing &middot; per league</div>
+
+  <!-- ============ M1: add an owned Pokemon ============ -->
+  <div class="panel">
+    <h2>Add a Pokémon you own</h2>
+    <div class="row">
+      <div class="field">
+        <label for="oSpecies">Species</label>
+        <input id="oSpecies" type="text" maxlength="40" placeholder="Azumarill">
+      </div>
+      <div class="field">
+        <label for="oForm">Form (optional)</label>
+        <input id="oForm" type="text" maxlength="20" placeholder="shadow / alolan">
+      </div>
+      <div class="field">
+        <label for="oMoves">Moves you have on it</label>
+        <input id="oMoves" type="text" maxlength="200" placeholder="bubble, play rough, ice beam">
+      </div>
+    </div>
+    <div class="row">
+      <button class="primary" id="oAdd">Add Pokémon</button>
+      <span id="msg"></span>
+    </div>
+    <div class="hint">Separate moves with commas. Leave form blank for normal.</div>
+    <div id="ownedList"></div>
+  </div>
 
   <!-- three boards, one per league, filled by render() -->
   <div id="boards"></div>
@@ -228,9 +279,93 @@ function renderLeague(league) {
   </div>`;
 }
 
+function renderOwned() {
+  const el = $('ownedList');
+  if (!state.owned.length) {
+    el.innerHTML = `<div class="none">Nothing added yet. This is the list the board checks against.</div>`;
+    return;
+  }
+  const rows = [...state.owned]
+    .sort((a, b) => a.species.localeCompare(b.species) || a.form.localeCompare(b.form))
+    .map(o => {
+      const form = o.form && o.form !== 'normal' ? `<span class="form">${esc(o.form)}</span>` : '';
+      const moves = o.moves.length ? esc(o.moves.join(' · ')) : 'no moves recorded';
+      return `<div class="own">
+        <span class="nm">${esc(o.species)} ${form}</span>
+        <span class="mv">${moves}</span>
+        <button class="del" data-del="${esc(o.id)}">✕ remove</button>
+      </div>`;
+    }).join('');
+  el.innerHTML = rows;
+}
+
 function render() {
+  renderOwned();
   $('boards').innerHTML = LEAGUES.map(renderLeague).join('');
 }
+
+/* ---------------- M1: add / remove owned ---------------- */
+function say(text, isError) {
+  const m = $('msg');
+  m.textContent = text;
+  m.style.color = isError ? 'var(--missing)' : 'var(--dim)';
+}
+
+/* Split a comma-separated move list. normalizeOwned cleans, dedupes and caps it. */
+function parseMoves(text) {
+  return String(text || '').split(',').map(s => s.trim()).filter(Boolean);
+}
+
+$('oAdd').addEventListener('click', () => {
+  const species = $('oSpecies').value.trim();
+  if (!species) { say('Type a species name.', true); return; }
+
+  const entry = normalizeOwned({
+    species,
+    form: $('oForm').value.trim(),
+    moves: parseMoves($('oMoves').value),
+  });
+
+  // Same species + same form already there? Merge the moves instead of duplicating,
+  // because one Pokémon has one moveset at a time and a second entry would be a lie.
+  const existing = findOwned(entry.species, entry.form, state.owned);
+  if (existing) {
+    const merged = normalizeMoves([...existing.moves, ...entry.moves]);
+    const added = merged.length - existing.moves.length;
+    state = {
+      ...state,
+      owned: state.owned.map(o => o.id === existing.id
+        ? { ...o, moves: merged, updated: Date.now() } : o),
+    };
+    save(state);
+    $('oMoves').value = '';
+    render();
+    say(added > 0
+      ? `Already had ${existing.species} — added ${added} move${added === 1 ? '' : 's'}.`
+      : `${existing.species} already has those moves.`);
+    return;
+  }
+
+  state = { ...state, owned: [...state.owned, entry] };
+  save(state);
+  $('oSpecies').value = ''; $('oForm').value = ''; $('oMoves').value = '';
+  render();
+  say(`${entry.species} added.`);
+});
+
+// Enter in any field adds the Pokémon
+['oSpecies', 'oForm', 'oMoves'].forEach(id => {
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('oAdd').click(); });
+});
+
+$('ownedList').addEventListener('click', e => {
+  const id = e.target.dataset && e.target.dataset.del;
+  if (!id) return;
+  state = { ...state, owned: state.owned.filter(o => o.id !== id) };
+  save(state);
+  render();
+  say('Removed.');
+});
 
 render();
 </script>

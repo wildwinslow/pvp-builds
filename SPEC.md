@@ -64,7 +64,9 @@ case-insensitively with whitespace trimmed, because you'll type them off a phone
 ## Milestones
 
 - **M0 — bench open** ✅: repo, spec, tested core, empty shell.
-- **M1 — add an owned Pokémon.** Species + move chips. *Winslow writes this.*
+- **M1 — add an owned Pokémon.** ✅ Species, optional form, comma-separated moves.
+  Same species + same form **merges** moves rather than duplicating the entry — one
+  Pokémon has one moveset, so a second entry would be a lie.
 - **M2 — add a build.** League + species + moves. *Winslow writes this.*
 - **M3 — the board.** Three columns per league: built / buildable / missing.
   *Winslow writes this.*
