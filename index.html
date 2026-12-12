@@ -13,7 +13,7 @@
   .wrap { max-width:980px; margin:0 auto; padding:24px 16px 64px; }
   h1 { font-size:22px; letter-spacing:.08em; margin:0 0 4px; }
   h1 .n { color:var(--accent); }
-  .sub { color:var(--dim); font-size:13px; margin-bottom:20px; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:16px; }
   .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px;
            padding:16px; margin-bottom:16px; }
   .panel h2 { font-size:13px; letter-spacing:.1em; text-transform:uppercase;
@@ -21,6 +21,14 @@
   .count { color:var(--dim); font-size:12px; margin-bottom:12px; }
   code { background:#000; padding:1px 5px; border-radius:4px; font-size:13px; }
   .foot { color:var(--dim); font-size:12px; text-align:center; margin-top:28px; }
+
+  /* ---- top bar ---- */
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+  .bar .sp { flex:1; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg button { border:none; border-radius:0; padding:8px 14px; background:#000;
+                color:var(--dim); font-size:13px; }
+  .seg button.on { background:var(--accent); color:#1a1206; font-weight:600; }
 
   /* ---- add form ---- */
   .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:12px; }
@@ -49,15 +57,16 @@
   .col.miss  h3 { color:var(--missing); } .col.miss .dot { background:var(--missing); }
   .col .none { color:var(--dim); font-size:13px; padding:14px 4px; text-align:center; }
 
-  .build { border-top:1px solid var(--line); padding:9px 0;
+  .build { border-top:1px solid var(--line); padding:8px 0;
            display:flex; align-items:center; gap:8px; }
   .build:first-of-type { border-top:none; }
   .build .info { flex:1; min-width:0; }
   .build .nm { font-weight:600; font-size:14px; }
   .build .nm .form { color:var(--accent); font-weight:400; font-size:12px; }
-  .build .note { color:var(--dim); font-size:12px; font-style:italic; margin-top:2px; }
+  .build .rank { color:var(--dim); font-size:11px; margin-right:6px; font-weight:400; }
+  .build.curated { opacity:.72; }
+  .build.curated .nm { font-weight:400; }
 
-  /* the two toggles */
   .tg { flex:none; width:44px; height:30px; border-radius:6px; border:1px solid var(--line);
         background:#000; color:var(--dim); font-size:10px; letter-spacing:.04em;
         cursor:pointer; padding:0; text-transform:uppercase; }
@@ -78,8 +87,19 @@
   <h1>⚔️ PVP <span class="n">BUILDS</span></h1>
   <div class="sub">What you've built, what you could build, what you're missing &middot; per league</div>
 
+  <div class="bar">
+    <div class="seg" id="modeSeg">
+      <button id="modeMine" class="on">My list</button>
+      <button id="modeAll">PvPoke top 100</button>
+    </div>
+    <span class="sp"></span>
+    <button id="export">Export</button>
+    <button id="importBtn">Import</button>
+    <input id="importFile" type="file" accept="application/json,.json" hidden>
+  </div>
+
   <!-- ============ add a Pokemon to a league ============ -->
-  <div class="panel">
+  <div class="panel" id="addPanel">
     <h2>Add a Pokémon to a league</h2>
     <div class="row">
       <div class="field">
@@ -104,8 +124,8 @@
       <span id="msg"></span>
     </div>
     <div class="hint">
-      Just the Pokémon — movesets aren't tracked. Then tap <b>HAVE</b> if you own it,
-      <b>BUILT</b> if you've actually made the build.
+      Or switch to <b>PvPoke top 100</b> and tap the switches on any row — that adds it
+      to your list and sets the switch in one go.
     </div>
   </div>
 
@@ -114,8 +134,7 @@
   <div class="panel">
     <h2>How the three states work</h2>
     <div style="font-size:14px">
-      Each entry has two switches. The columns are <b>derived</b> from them — you never
-      sort anything yourself.
+      Each entry has two switches. The columns are <b>derived</b> — you never sort anything.
       <div class="legend">
         <span><b>BUILT</b> on → built</span>
         <span><b>HAVE</b> on, BUILT off → buildable</span>
@@ -139,6 +158,10 @@
 const KEY = 'pvp.builds.v3';
 const LEAGUES = ['great', 'ultra', 'master'];
 const LEAGUE_NAMES = { great: 'Great League', ultra: 'Ultra League', master: 'Master League' };
+
+/* PvPoke top 100 per league, snapshotted by tools/build_curated.py.
+   Re-run that script to refresh the meta, then redeploy. */
+const CURATED = {"great":[{"species":"Melmetal","form":"normal","rank":1},{"species":"Mimikyu (Busted)","form":"normal","rank":2},{"species":"Cramorant","form":"normal","rank":3},{"species":"Quagsire","form":"Shadow","rank":4},{"species":"Quagsire","form":"normal","rank":5},{"species":"Ninetales","form":"Shadow","rank":6},{"species":"Clefable","form":"normal","rank":7},{"species":"Altaria","form":"normal","rank":8},{"species":"Lopunny","form":"normal","rank":9},{"species":"Florges","form":"normal","rank":10},{"species":"Corsola (Galarian)","form":"normal","rank":11},{"species":"Clodsire","form":"normal","rank":12},{"species":"Corviknight","form":"normal","rank":13},{"species":"Vigoroth","form":"normal","rank":14},{"species":"Hydreigon","form":"Shadow","rank":15},{"species":"Corviknight","form":"Shadow","rank":16},{"species":"Vigoroth","form":"Shadow","rank":17},{"species":"Marowak","form":"normal","rank":18},{"species":"Marowak","form":"Shadow","rank":19},{"species":"Tinkaton","form":"normal","rank":20},{"species":"Guzzlord","form":"normal","rank":21},{"species":"Jellicent","form":"normal","rank":22},{"species":"Toxapex","form":"normal","rank":23},{"species":"Altaria","form":"Shadow","rank":24},{"species":"Sableye","form":"Shadow","rank":25},{"species":"Rillaboom","form":"normal","rank":26},{"species":"Stunfisk","form":"normal","rank":27},{"species":"Fearow","form":"normal","rank":28},{"species":"Ninetales","form":"normal","rank":29},{"species":"Stunfisk (Galarian)","form":"normal","rank":30},{"species":"Annihilape","form":"Shadow","rank":31},{"species":"Araquanid","form":"normal","rank":32},{"species":"Empoleon","form":"normal","rank":33},{"species":"Dunsparce","form":"normal","rank":34},{"species":"Empoleon","form":"Shadow","rank":35},{"species":"Machamp","form":"Shadow","rank":36},{"species":"Malamar","form":"Shadow","rank":37},{"species":"Umbreon","form":"normal","rank":38},{"species":"Azumarill","form":"normal","rank":39},{"species":"Charjabug","form":"normal","rank":40},{"species":"Electrode (Hisuian)","form":"normal","rank":41},{"species":"Feraligatr","form":"normal","rank":42},{"species":"Sableye","form":"normal","rank":43},{"species":"Araquanid","form":"Shadow","rank":44},{"species":"Deoxys","form":"Defense","rank":45},{"species":"Malamar","form":"normal","rank":46},{"species":"Charjabug","form":"Shadow","rank":47},{"species":"Dondozo","form":"normal","rank":48},{"species":"Mantine","form":"normal","rank":49},{"species":"Annihilape","form":"normal","rank":50},{"species":"Cradily","form":"normal","rank":51},{"species":"Furret","form":"normal","rank":52},{"species":"Lapras","form":"normal","rank":53},{"species":"Thievul","form":"normal","rank":54},{"species":"Hippowdon","form":"normal","rank":55},{"species":"Medicham","form":"normal","rank":56},{"species":"Hydreigon","form":"normal","rank":57},{"species":"Pyukumuku","form":"normal","rank":58},{"species":"Blastoise","form":"normal","rank":59},{"species":"Kingdra","form":"normal","rank":60},{"species":"Kingdra","form":"Shadow","rank":61},{"species":"Cradily","form":"Shadow","rank":62},{"species":"Hippowdon","form":"Shadow","rank":63},{"species":"Snorlax","form":"Shadow","rank":64},{"species":"Feraligatr","form":"Shadow","rank":65},{"species":"Seismitoad","form":"normal","rank":66},{"species":"Diggersby","form":"normal","rank":67},{"species":"Dragonair","form":"Shadow","rank":68},{"species":"Dusclops","form":"Shadow","rank":69},{"species":"Jumpluff","form":"normal","rank":70},{"species":"Mandibuzz","form":"normal","rank":71},{"species":"Swampert","form":"normal","rank":72},{"species":"Turtonator","form":"normal","rank":73},{"species":"Lapras","form":"Shadow","rank":74},{"species":"Forretress","form":"Shadow","rank":75},{"species":"Muk (Alolan)","form":"normal","rank":76},{"species":"Ninetales Alolan","form":"Shadow","rank":77},{"species":"Swampert","form":"Shadow","rank":78},{"species":"Morpeko (Full Belly)","form":"normal","rank":79},{"species":"Ninetales (Alolan)","form":"normal","rank":80},{"species":"Machamp","form":"normal","rank":81},{"species":"Dusknoir","form":"Shadow","rank":82},{"species":"Doublade","form":"normal","rank":83},{"species":"Dusclops","form":"normal","rank":84},{"species":"Forretress","form":"normal","rank":85},{"species":"Gligar","form":"normal","rank":86},{"species":"Moltres (Galarian)","form":"normal","rank":87},{"species":"Aegislash (Blade)","form":"normal","rank":88},{"species":"Dewgong","form":"normal","rank":89},{"species":"Muk Alolan","form":"Shadow","rank":90},{"species":"Flamigo","form":"normal","rank":91},{"species":"Aromatisse","form":"normal","rank":92},{"species":"Pachirisu","form":"normal","rank":93},{"species":"Dragonair","form":"normal","rank":94},{"species":"Dusknoir","form":"normal","rank":95},{"species":"Ursaluna","form":"Shadow","rank":96},{"species":"Shelgon","form":"Shadow","rank":97},{"species":"Castform (Sunny)","form":"normal","rank":98},{"species":"Gourgeist","form":"Large","rank":99},{"species":"Gourgeist","form":"Super","rank":100}],"ultra":[{"species":"Tinkaton","form":"normal","rank":1},{"species":"Corviknight","form":"normal","rank":2},{"species":"Clefable","form":"normal","rank":3},{"species":"Zygarde","form":"Complete","rank":4},{"species":"Corviknight","form":"Shadow","rank":5},{"species":"Florges","form":"normal","rank":6},{"species":"Virizion","form":"normal","rank":7},{"species":"Feraligatr","form":"Shadow","rank":8},{"species":"Mimikyu (Busted)","form":"normal","rank":9},{"species":"Muk (Alolan)","form":"normal","rank":10},{"species":"Feraligatr","form":"normal","rank":11},{"species":"Giratina","form":"Altered","rank":12},{"species":"Empoleon","form":"normal","rank":13},{"species":"Seismitoad","form":"normal","rank":14},{"species":"Empoleon","form":"Shadow","rank":15},{"species":"Guzzlord","form":"normal","rank":16},{"species":"Moltres (Galarian)","form":"normal","rank":17},{"species":"Snorlax","form":"Shadow","rank":18},{"species":"Skeledirge","form":"normal","rank":19},{"species":"Jellicent","form":"normal","rank":20},{"species":"Snorlax","form":"normal","rank":21},{"species":"Ampharos","form":"normal","rank":22},{"species":"Ampharos","form":"Shadow","rank":23},{"species":"Cramorant","form":"normal","rank":24},{"species":"Rillaboom","form":"normal","rank":25},{"species":"Greninja","form":"Shadow","rank":26},{"species":"Melmetal","form":"normal","rank":27},{"species":"Ninetales (Alolan)","form":"normal","rank":28},{"species":"Dusknoir","form":"normal","rank":29},{"species":"Lapras","form":"normal","rank":30},{"species":"Walrein","form":"Shadow","rank":31},{"species":"Lapras","form":"Shadow","rank":32},{"species":"Typhlosion","form":"normal","rank":33},{"species":"Walrein","form":"normal","rank":34},{"species":"Dusknoir","form":"Shadow","rank":35},{"species":"Hydreigon","form":"Shadow","rank":36},{"species":"Ninetales Alolan","form":"Shadow","rank":37},{"species":"Dondozo","form":"normal","rank":38},{"species":"Cresselia","form":"normal","rank":39},{"species":"Muk Alolan","form":"Shadow","rank":40},{"species":"Talonflame","form":"normal","rank":41},{"species":"Typhlosion","form":"Shadow","rank":42},{"species":"Regidrago","form":"normal","rank":43},{"species":"Registeel","form":"normal","rank":44},{"species":"Giratina","form":"Altered Shadow","rank":45},{"species":"Greninja","form":"normal","rank":46},{"species":"Ninetales","form":"normal","rank":47},{"species":"Forretress","form":"normal","rank":48},{"species":"Swampert","form":"normal","rank":49},{"species":"Deoxys","form":"Defense","rank":50},{"species":"Talonflame","form":"Shadow","rank":51},{"species":"Oranguru","form":"normal","rank":52},{"species":"Runerigus","form":"normal","rank":53},{"species":"Toucannon","form":"normal","rank":54},{"species":"Weezing (Galarian)","form":"normal","rank":55},{"species":"Annihilape","form":"normal","rank":56},{"species":"Steelix","form":"normal","rank":57},{"species":"Cresselia","form":"Shadow","rank":58},{"species":"Steelix","form":"Shadow","rank":59},{"species":"Blastoise","form":"normal","rank":60},{"species":"Primarina","form":"normal","rank":61},{"species":"Turtonator","form":"normal","rank":62},{"species":"Cradily","form":"Shadow","rank":63},{"species":"Ninetales","form":"Shadow","rank":64},{"species":"Toucannon","form":"Shadow","rank":65},{"species":"Seaking","form":"normal","rank":66},{"species":"Forretress","form":"Shadow","rank":67},{"species":"Hydreigon","form":"normal","rank":68},{"species":"Weezing Galarian","form":"Shadow","rank":69},{"species":"Malamar","form":"Shadow","rank":70},{"species":"Oinkologne (Female)","form":"normal","rank":71},{"species":"Bellibolt","form":"normal","rank":72},{"species":"Cradily","form":"normal","rank":73},{"species":"Milotic","form":"Shadow","rank":74},{"species":"Palossand","form":"normal","rank":75},{"species":"Kingdra","form":"normal","rank":76},{"species":"Aromatisse","form":"normal","rank":77},{"species":"Articuno","form":"normal","rank":78},{"species":"Samurott","form":"normal","rank":79},{"species":"Kingdra","form":"Shadow","rank":80},{"species":"Malamar","form":"normal","rank":81},{"species":"Stunfisk (Galarian)","form":"normal","rank":82},{"species":"Togekiss","form":"normal","rank":83},{"species":"Annihilape","form":"Shadow","rank":84},{"species":"Bombirdier","form":"normal","rank":85},{"species":"Milotic","form":"normal","rank":86},{"species":"Coalossal","form":"normal","rank":87},{"species":"Golisopod","form":"Shadow","rank":88},{"species":"Crustle","form":"normal","rank":89},{"species":"Cofagrigus","form":"Shadow","rank":90},{"species":"Hippowdon","form":"normal","rank":91},{"species":"Politoed","form":"Shadow","rank":92},{"species":"Golisopod","form":"normal","rank":93},{"species":"Gyarados","form":"normal","rank":94},{"species":"Piloswine","form":"Shadow","rank":95},{"species":"Gyarados","form":"Shadow","rank":96},{"species":"Kommo-o","form":"normal","rank":97},{"species":"Starmie","form":"Shadow","rank":98},{"species":"Articuno","form":"Shadow","rank":99},{"species":"Cofagrigus","form":"normal","rank":100}],"master":[{"species":"Palkia","form":"Origin","rank":1},{"species":"Zacian (Crowned Sword)","form":"normal","rank":2},{"species":"Kyurem","form":"White","rank":3},{"species":"Metagross","form":"normal","rank":4},{"species":"Kyogre","form":"normal","rank":5},{"species":"Zygarde","form":"Complete","rank":6},{"species":"Dialga","form":"Origin","rank":7},{"species":"Reshiram","form":"normal","rank":8},{"species":"Reshiram","form":"Shadow","rank":9},{"species":"Kyurem","form":"Black","rank":10},{"species":"Lugia","form":"normal","rank":11},{"species":"Lunala","form":"normal","rank":12},{"species":"Ursaluna","form":"normal","rank":13},{"species":"Necrozma (Dawn Wings)","form":"normal","rank":14},{"species":"Xerneas","form":"normal","rank":15},{"species":"Ursaluna","form":"Shadow","rank":16},{"species":"Zamazenta (Crowned Shield)","form":"normal","rank":17},{"species":"Eternatus","form":"normal","rank":18},{"species":"Lugia","form":"Shadow","rank":19},{"species":"Ho-Oh","form":"normal","rank":20},{"species":"Landorus","form":"Therian","rank":21},{"species":"Marshadow","form":"normal","rank":22},{"species":"Necrozma (Dusk Mane)","form":"normal","rank":23},{"species":"Keldeo","form":"Resolute","rank":24},{"species":"Palkia","form":"Shadow","rank":25},{"species":"Zekrom","form":"normal","rank":26},{"species":"Zekrom","form":"Shadow","rank":27},{"species":"Metagross","form":"Shadow","rank":28},{"species":"Groudon","form":"normal","rank":29},{"species":"Garchomp","form":"Shadow","rank":30},{"species":"Gyarados","form":"Shadow","rank":31},{"species":"Melmetal","form":"normal","rank":32},{"species":"Florges","form":"normal","rank":33},{"species":"Keldeo (Ordinary)","form":"normal","rank":34},{"species":"Kyogre","form":"Shadow","rank":35},{"species":"Latios","form":"Shadow","rank":36},{"species":"Solgaleo","form":"normal","rank":37},{"species":"Garchomp","form":"normal","rank":38},{"species":"Enamorus","form":"Therian","rank":39},{"species":"Palkia","form":"normal","rank":40},{"species":"Primarina","form":"normal","rank":41},{"species":"Yveltal","form":"normal","rank":42},{"species":"Ho Oh","form":"Shadow","rank":43},{"species":"Giratina","form":"Altered Shadow","rank":44},{"species":"Rillaboom","form":"normal","rank":45},{"species":"Dialga","form":"Shadow","rank":46},{"species":"Hydreigon","form":"Shadow","rank":47},{"species":"Meloetta (Aria)","form":"normal","rank":48},{"species":"Gholdengo","form":"normal","rank":49},{"species":"Groudon","form":"Shadow","rank":50},{"species":"Latios","form":"normal","rank":51},{"species":"Kyurem","form":"normal","rank":52},{"species":"Kingambit","form":"normal","rank":53},{"species":"Dialga","form":"normal","rank":54},{"species":"Dragonite","form":"Shadow","rank":55},{"species":"Giratina","form":"Altered","rank":56},{"species":"Gyarados","form":"normal","rank":57},{"species":"Conkeldurr","form":"Shadow","rank":58},{"species":"Tyranitar","form":"Shadow","rank":59},{"species":"Rhyperior","form":"normal","rank":60},{"species":"Landorus","form":"Incarnate Shadow","rank":61},{"species":"Latias","form":"Shadow","rank":62},{"species":"Tapu Lele","form":"normal","rank":63},{"species":"Togekiss","form":"normal","rank":64},{"species":"Goodra","form":"normal","rank":65},{"species":"Rhyperior","form":"Shadow","rank":66},{"species":"Jirachi","form":"normal","rank":67},{"species":"Genesect (Shock)","form":"normal","rank":68},{"species":"Heatran","form":"Shadow","rank":69},{"species":"Genesect (Chill)","form":"normal","rank":70},{"species":"Salamence","form":"Shadow","rank":71},{"species":"Volcanion","form":"normal","rank":72},{"species":"Latias","form":"normal","rank":73},{"species":"Raikou","form":"Shadow","rank":74},{"species":"Darkrai","form":"Shadow","rank":75},{"species":"Dragonite","form":"normal","rank":76},{"species":"Tyranitar","form":"normal","rank":77},{"species":"Zapdos","form":"Shadow","rank":78},{"species":"Baxcalibur","form":"normal","rank":79},{"species":"Hydreigon","form":"normal","rank":80},{"species":"Landorus","form":"Incarnate","rank":81},{"species":"Urshifu (Single Strike)","form":"normal","rank":82},{"species":"Urshifu (Rapid Strike)","form":"normal","rank":83},{"species":"Golisopod","form":"Shadow","rank":84},{"species":"Hippowdon","form":"Shadow","rank":85},{"species":"Sylveon","form":"normal","rank":86},{"species":"Golisopod","form":"normal","rank":87},{"species":"Heatran","form":"normal","rank":88},{"species":"Snorlax","form":"Shadow","rank":89},{"species":"Raikou","form":"normal","rank":90},{"species":"Swampert","form":"normal","rank":91},{"species":"Zapdos","form":"normal","rank":92},{"species":"Annihilape","form":"Shadow","rank":93},{"species":"Genesect (Burn)","form":"normal","rank":94},{"species":"Mamoswine","form":"Shadow","rank":95},{"species":"Hippowdon","form":"normal","rank":96},{"species":"Articuno","form":"Shadow","rank":97},{"species":"Annihilape","form":"normal","rank":98},{"species":"Snorlax","form":"normal","rank":99},{"species":"Zacian (Hero)","form":"normal","rank":100}]};
 
 function clean(s) { return String(s || '').trim().toLowerCase(); }
 function cleanForm(f) { const c = clean(f).replace(/\s+/g, ' '); return c || 'normal'; }
@@ -167,6 +190,29 @@ function normalizeBuild(raw = {}) {
 function buildStatus(b) { return b.built ? 'built' : (b.have ? 'buildable' : 'missing'); }
 function buildKey(b) { return [b.league, clean(b.species), cleanForm(b.form)].join('::'); }
 
+/* Overlay the bundled PvPoke top 100 onto a league's entries.
+   A curated row you already have keeps YOUR entry and toggles but borrows the
+   curated rank, so it sorts where it belongs. Rows you don't have appear as
+   'missing' and are flagged `curated`. */
+function mergeCurated(builds, curated, league) {
+  const mine = (builds || []).filter(b => b.league === league);
+  const rows = mine.map(b => ({ ...b }));
+  const rowByKey = new Map(rows.map(b => [buildKey(b), b]));
+  for (const c of ((curated || {})[league] || [])) {
+    const probe = normalizeBuild({ league, species: c.species, form: c.form });
+    const key = buildKey(probe);
+    const existing = rowByKey.get(key);
+    if (existing) { existing.rank = c.rank; continue; }
+    // Deterministic id: normalizeBuild invents a random one, which would change on
+    // every render and make a clicked curated row impossible to find again.
+    const added = { ...probe, id: 'curated_' + key, curated: true, rank: c.rank };
+    rows.push(added);
+    rowByKey.set(key, added);
+  }
+  return rows.sort((a, b) =>
+    (a.rank || 999) - (b.rank || 999) || a.species.localeCompare(b.species));
+}
+
 /* =====================================================================
    STORAGE
    ===================================================================== */
@@ -180,10 +226,11 @@ function load() {
 function save(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
 
 let state = load();
+let showCurated = false;
 const $ = id => document.getElementById(id);
 
-/* innerHTML safety: every interpolated string passes through esc(); counts and
-   league names are numbers / hardcoded constants. */
+/* innerHTML safety: every interpolated string passes through esc(); counts, ranks
+   and league names are numbers / hardcoded constants. */
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
@@ -199,17 +246,16 @@ function say(text, isError) {
    ===================================================================== */
 function buildRow(b) {
   const form = b.form && b.form !== 'normal' ? `<span class="form">${esc(b.form)}</span>` : '';
-  const note = b.notes ? `<div class="note">${esc(b.notes)}</div>` : '';
-  return `<div class="build">
-    <div class="info">
-      <div class="nm">${esc(b.species)} ${form}</div>
-      ${note}
-    </div>
+  const rank = b.rank ? `<span class="rank">#${b.rank}</span>` : '';
+  const del = b.curated ? '' :
+    `<button class="del" data-del="${esc(b.id)}" title="remove">✕</button>`;
+  return `<div class="build${b.curated ? ' curated' : ''}">
+    <div class="info"><div class="nm">${rank}${esc(b.species)} ${form}</div></div>
     <button class="tg have ${b.have ? 'on' : ''}" data-have="${esc(b.id)}"
             title="do I own this Pokemon">have</button>
     <button class="tg built ${b.built ? 'on' : ''}" data-built="${esc(b.id)}"
             title="did I make this build">built</button>
-    <button class="del" data-del="${esc(b.id)}" title="remove">✕</button>
+    ${del}
   </div>`;
 }
 
@@ -221,16 +267,21 @@ function column(cls, title, list, emptyText) {
   </div>`;
 }
 
-function renderLeague(league) {
-  const mine = state.builds
+function rowsFor(league) {
+  if (showCurated) return mergeCurated(state.builds, CURATED, league);
+  return state.builds
     .filter(b => b.league === league)
     .sort((a, b) => a.species.localeCompare(b.species) || a.form.localeCompare(b.form));
+}
+
+function renderLeague(league) {
+  const rows = rowsFor(league);
   const groups = { built: [], buildable: [], missing: [] };
-  for (const b of mine) groups[buildStatus(b)].push(b);
+  for (const b of rows) groups[buildStatus(b)].push(b);
 
   return `<div class="panel">
     <h2>${LEAGUE_NAMES[league]}</h2>
-    <div class="count">${mine.length} Pokémon &middot;
+    <div class="count">${rows.length} Pokémon &middot;
       ${groups.built.length} built, ${groups.buildable.length} buildable,
       ${groups.missing.length} missing</div>
     <div class="cols">
@@ -243,11 +294,17 @@ function renderLeague(league) {
 
 function render() {
   $('boards').innerHTML = LEAGUES.map(renderLeague).join('');
+  $('modeMine').className = showCurated ? '' : 'on';
+  $('modeAll').className = showCurated ? 'on' : '';
+  $('addPanel').hidden = showCurated;
 }
 
 /* =====================================================================
    EVENTS
    ===================================================================== */
+$('modeMine').addEventListener('click', () => { showCurated = false; render(); });
+$('modeAll').addEventListener('click', () => { showCurated = true; render(); });
+
 $('bAdd').addEventListener('click', () => {
   const species = $('bSpecies').value.trim();
   if (!species) { say('Type a Pokémon name.', true); return; }
@@ -267,38 +324,84 @@ $('bAdd').addEventListener('click', () => {
   save(state);
   $('bSpecies').value = ''; $('bForm').value = '';
   render();
-  say(`${entry.species} added to ${LEAGUE_NAMES[entry.league]} — now tap HAVE or BUILT.`);
+  say(`${entry.species} added — now tap HAVE or BUILT.`);
 });
 
 ['bSpecies', 'bForm'].forEach(id => {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('bAdd').click(); });
 });
 
+/* One handler for both toggles. If the row is a curated suggestion that isn't in
+   your list yet, promote it first (keeping its rank), then apply the switch. */
 $('boards').addEventListener('click', e => {
   const t = e.target.dataset || {};
+  const kind = t.have ? 'have' : t.built ? 'built' : t.del ? 'del' : null;
+  if (!kind) return;
   const id = t.have || t.built || t.del;
-  if (!id) return;
-  const target = state.builds.find(b => b.id === id);
-  if (!target) return;
 
-  if (t.have) {
-    // turning HAVE off must clear BUILT, or the invariant breaks
+  let target = state.builds.find(b => b.id === id);
+  if (!target) {
+    const probe = rowsFor(currentLeagueOf(id)).find(b => b.id === id);
+    if (!probe) return;
+    const promoted = normalizeBuild({ league: probe.league, species: probe.species, form: probe.form });
+    state = { ...state, builds: [...state.builds, { ...promoted, rank: probe.rank }] };
+    target = state.builds.find(b => b.id === promoted.id);
+  }
+
+  if (kind === 'have') {
     const want = !target.have;
-    state = { ...state, builds: state.builds.map(b => b.id !== id ? b
+    state = { ...state, builds: state.builds.map(b => b.id !== target.id ? b
       : normalizeBuild({ ...b, have: want, built: want ? b.built : false })) };
-    save(state); render();
-    say(want ? `Marked as owned.` : `Marked as not owned.`);
-  } else if (t.built) {
+    say(want ? `${target.species}: owned.` : `${target.species}: not owned.`);
+  } else if (kind === 'built') {
     const want = !target.built;
-    state = { ...state, builds: state.builds.map(b => b.id !== id ? b
+    state = { ...state, builds: state.builds.map(b => b.id !== target.id ? b
       : normalizeBuild({ ...b, built: want, have: want ? true : b.have })) };
-    save(state); render();
-    say(want ? `Marked as built.` : `Marked as not built.`);
-  } else if (t.del) {
+    say(want ? `${target.species}: built.` : `${target.species}: not built.`);
+  } else {
     state = { ...state, builds: state.builds.filter(b => b.id !== id) };
-    save(state); render();
     say('Removed.');
   }
+  save(state);
+  render();
+});
+
+/* Which league a curated id belongs to — needed because a curated row has no
+   saved entry to look up yet. */
+function currentLeagueOf(id) {
+  for (const l of LEAGUES) {
+    if (mergeCurated(state.builds, CURATED, l).some(b => b.id === id)) return l;
+  }
+  return 'great';
+}
+
+$('export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ v: 3, builds: state.builds }, null, 2)],
+                        { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'pvp-builds.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  say('Exported.');
+});
+
+$('importBtn').addEventListener('click', () => $('importFile').click());
+$('importFile').addEventListener('change', async e => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const raw = JSON.parse(await f.text());
+    const incoming = (Array.isArray(raw.builds) ? raw.builds : []).map(normalizeBuild);
+    const known = new Set(state.builds.map(buildKey));
+    const merged = [...state.builds, ...incoming.filter(b => !known.has(buildKey(b)))];
+    state = { builds: merged };
+    save(state); render();
+    say(`Imported ${incoming.length} entr${incoming.length === 1 ? 'y' : 'ies'}.`);
+  } catch (err) {
+    say('That file did not look like a build backup.', true);
+  }
+  e.target.value = '';
 });
 
 render();

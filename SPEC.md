@@ -48,6 +48,20 @@ Same species in two leagues = two entries. Same species + form twice in one leag
 `normalizeBuild`, `buildStatus`, `buildKey`, `addBuild`, `removeBuild`, `setBuilt`,
 `setHave`, `leagueSummary`, `allLeagueSummaries`, `exportJSON`, `importJSON`.
 
+## The curated PvPoke list
+
+`tools/build_curated.py` fetches PvPoke's live rankings and writes `curated.json` —
+the top 100 per league, deduplicated by species+form, ~15 KB, inlined into
+`index.html` as `CURATED`.
+
+**To refresh the meta:** run `python3 tools/build_curated.py`, inject the new blob
+(see the injection step in the deploy notes), run the tests, push. The app shows a
+**My list / PvPoke top 100** toggle; in top-100 mode a tap on any switch adopts that
+row into your saved list and applies the switch in one go.
+
+Curated rows you already have are never duplicated — your entry and its toggles win,
+and it borrows the curated rank so it sorts where it belongs.
+
 ## Milestones
 
 - **M0** ✅ bench open: repo, spec, tested core, empty shell

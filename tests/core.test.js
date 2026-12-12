@@ -126,6 +126,44 @@ section('setHave');
   ok(s2.builds[0].built === true, 're-asserting have keeps built');
 }
 
+section('mergeCurated — overlay the PvPoke top 100');
+{
+  const curated = {
+    great: [
+      { species: 'Azumarill', form: 'normal', rank: 1 },
+      { species: 'Quagsire', form: 'shadow', rank: 2 },
+      { species: 'Lickitung', form: 'normal', rank: 3 },
+    ],
+    ultra: [{ species: 'Giratina', form: 'altered', rank: 1 }],
+  };
+
+  // empty list: all curated rows appear as missing and are flagged
+  const fresh = c.mergeCurated([], curated, 'great');
+  ok(fresh.length === 3, 'all curated rows appear when you have none');
+  ok(fresh.every(b => b.curated === true), 'every fresh row is flagged curated');
+  ok(fresh.every(b => c.buildStatus(b) === 'missing'), 'fresh curated rows read as missing');
+  ok(fresh.map(b => b.rank).join(',') === '1,2,3', 'ranks preserved');
+  ok(fresh[1].form === 'shadow', 'form preserved from curated data');
+
+  // a row you already have wins — no duplicate, your toggles are respected
+  const mine = [{ ...c.normalizeBuild({ league: 'great', species: 'Azumarill', built: true }), id: 'mine1' }];
+  const merged = c.mergeCurated(mine, curated, 'great');
+  ok(merged.length === 3, 'no duplicate for a row you already have');
+  const mineRow = merged.find(b => b.id === 'mine1');
+  ok(mineRow && !mineRow.curated, 'your own row is not flagged curated');
+  ok(c.buildStatus(mineRow) === 'built', 'your built toggle survives the merge');
+
+  // league isolation
+  ok(c.mergeCurated([], curated, 'ultra').length === 1, 'ultra gets only its own curated rows');
+  ok(c.mergeCurated([], curated, 'master').length === 0, 'master gets none');
+  ok(c.mergeCurated([], null, 'great').length === 0, 'null curated is safe');
+  ok(c.mergeCurated([], {}, 'great').length === 0, 'empty curated is safe');
+
+  // ordering: by rank, and your own rows sort by rank too
+  const sorted = c.mergeCurated(mine, curated, 'great');
+  ok(sorted.map(b => b.rank).join(',') === '1,2,3', 'merged list stays rank-ordered');
+}
+
 section('leagueSummary');
 {
   const builds = [

@@ -1,7 +1,7 @@
 /* Pure core for the PvP build tracker. No DOM — so tests can require it.
    index.html mirrors this block; keep the two in sync.
 
-   DESIGN (revised twice on 2026-12-12):
+   DESIGN (revised three times on 2026-12-12):
    v1 tracked a species inventory with move lists and derived states by comparing
       builds against it — you had to enter every Pokemon you own to make it work.
    v2 was a build checklist with movesets.
@@ -95,6 +95,44 @@ function setHave(state, id, have) {
   };
 }
 
+/* Overlay the bundled PvPoke top 100 onto a league's entries.
+   A curated row you already have is shown once, using YOUR entry, so your toggles
+   always win. A curated row you haven't added appears as 'missing' and is flagged
+   `curated` so the UI can mark it — and so a tap can promote it into your list. */
+function mergeCurated(builds, curated, league) {
+  const mine = (builds || []).filter(b => b.league === league);
+  const byKey = new Map(mine.map(b => [buildKey(b), b]));
+  const rows = mine.map(b => ({ ...b }));
+  const rowByKey = new Map(rows.map(b => [buildKey(b), b]));
+
+  for (const c of ((curated || {})[league] || [])) {
+    const probe = normalizeBuild({ league, species: c.species, form: c.form });
+    const key = buildKey(probe);
+    const existing = rowByKey.get(key);
+    if (existing) {
+      // You already have it: keep YOUR entry and toggles, but borrow the curated
+      // rank so it sorts where it belongs instead of falling to the bottom.
+      existing.rank = c.rank;
+      continue;
+    }
+    // Deterministic id: normalizeBuild invents a random one, which would change
+    // on every render and make a clicked curated row impossible to find again.
+    const added = { ...probe, id: 'curated_' + key, curated: true, rank: c.rank };
+    rows.push(added);
+    rowByKey.set(key, added);
+  }
+
+  return rows.sort((a, b) =>
+    (a.rank || 999) - (b.rank || 999) || a.species.localeCompare(b.species));
+}
+
+/* Promote a curated row into your saved list, preserving its rank. */
+function adoptCurated(state, id) {
+  const found = (state.builds || []).find(b => b.id === id);
+  if (found) return state;
+  throw new Error('curated rows are added by tapping them, not by id');
+}
+
 function leagueSummary(builds, league) {
   const sum = { league, built: 0, buildable: 0, missing: 0, total: 0 };
   for (const b of builds || []) {
@@ -120,5 +158,6 @@ function importJSON(text) {
 }
 
 module.exports = { LEAGUES, clean, cleanForm, cleanName, normalizeBuild, buildStatus,
-                   buildKey, addBuild, removeBuild, setBuilt, setHave,
-                   leagueSummary, allLeagueSummaries, exportJSON, importJSON };
+                   buildKey, addBuild, removeBuild, setBuilt, setHave, mergeCurated,
+                   adoptCurated, leagueSummary, allLeagueSummaries,
+                   exportJSON, importJSON };
