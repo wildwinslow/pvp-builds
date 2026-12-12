@@ -3,144 +3,163 @@ let pass = 0, fail = 0;
 const ok = (cond, n) => { if (cond) { pass++; console.log('  ok  ' + n); } else { fail++; console.log('  FAIL ' + n); } };
 const section = s => console.log('== ' + s + ' ==');
 
-section('normalizeOwned');
-{
-  const o = c.normalizeOwned({ species: '  azumarill  ', moves: ['Bubble', 'PLAY ROUGH', 'play rough', 'Ice Beam'] });
-  ok(o.species === 'Azumarill', 'species trimmed and capitalised');
-  ok(o.moves.join('|') === 'bubble|play rough|ice beam', 'moves lowercased and de-duplicated');
-  ok(c.normalizeOwned({}).species === 'Unknown', 'blank species gets a default');
-  ok(c.normalizeOwned({ species: 'z'.repeat(90) }).species.length === 40, 'species clamped to 40');
-  ok(c.normalizeOwned({ moves: 'nope' }).moves.length === 0, 'non-array moves become empty');
-  ok(c.normalizeOwned({ moves: Array.from({length: 12}, (_, i) => 'm' + i) }).moves.length === 6, 'moves capped at 6');
-  ok(c.normalizeOwned({}).id.startsWith('own_'), 'id generated');
-}
-
 section('normalizeBuild');
 {
-  const b = c.normalizeBuild({ league: 'ultra', species: 'giratina', fast: 'Shadow Claw', charge1: 'Dragon Claw', charge2: 'Shadow Sneak' });
+  const b = c.normalizeBuild({ league: 'ultra', species: '  giratina ', form: ' Altered ' });
   ok(b.league === 'ultra', 'valid league kept');
-  ok(b.species === 'Giratina', 'species normalised');
-  ok(b.fast === 'shadow claw' && b.charge1 === 'dragon claw', 'moves normalised');
-  ok(c.normalizeBuild({ league: 'nonsense' }).league === 'great', 'unknown league falls back to great');
-  ok(c.normalizeBuild({}).charge2 === '', 'charge2 defaults empty');
+  ok(b.species === 'Giratina', 'species trimmed and capitalised');
+  ok(b.form === 'altered', 'form lowercased');
+  ok(b.built === false && b.have === false, 'defaults to not built, not owned');
+  ok(c.normalizeBuild({ league: 'nonsense' }).league === 'great', 'unknown league falls back');
+  ok(c.normalizeBuild({}).species === 'Unknown', 'blank species gets a default');
+  ok(c.normalizeBuild({ species: 'z'.repeat(90) }).species.length === 40, 'species clamped');
+  ok(c.normalizeBuild({}).form === 'normal', 'form defaults to normal');
+  ok(c.normalizeBuild({}).id.startsWith('bld_'), 'id generated');
   ok(c.normalizeBuild({ notes: 'x'.repeat(400) }).notes.length === 200, 'notes clamped');
+  ok(c.normalizeBuild({ built: 'true' }).built === true, 'string true coerced');
+  ok(c.normalizeBuild({ have: 1 }).have === true, 'number 1 coerced');
 }
 
-section('buildMoves');
+section('the invariant: built => have');
 {
-  ok(c.buildMoves(c.normalizeBuild({ fast: 'a', charge1: 'b', charge2: 'c' })).join('|') === 'a|b|c', 'three moves');
-  ok(c.buildMoves(c.normalizeBuild({ fast: 'a', charge1: 'b' })).join('|') === 'a|b', 'two moves when charge2 empty');
-  ok(c.buildMoves(c.normalizeBuild({ fast: 'a', charge1: 'b', charge2: 'b' })).join('|') === 'a|b', 'duplicate charge move collapses');
-}
-
-section('buildStatus — the three states');
-{
-  const owned = [
-    c.normalizeOwned({ species: 'Azumarill', moves: ['bubble', 'play rough', 'ice beam'] }),
-    c.normalizeOwned({ species: 'Medicham', moves: ['counter', 'dynamic punch'] }),
+  ok(c.normalizeBuild({ built: true }).have === true, 'built alone forces have');
+  ok(c.normalizeBuild({ built: true, have: false }).have === true, 'built wins over have:false');
+  ok(c.normalizeBuild({ have: true, built: true }).built === true, 'both true is fine');
+  // no build in any state may violate it
+  const samples = [
+    c.normalizeBuild({ built: true }), c.normalizeBuild({ have: true }),
+    c.normalizeBuild({}), c.normalizeBuild({ built: true, have: false }),
   ];
-
-  const built = c.normalizeBuild({ species: 'Azumarill', fast: 'bubble', charge1: 'play rough', charge2: 'ice beam' });
-  ok(c.buildStatus(built, owned) === 'built', 'all moves present -> built');
-
-  const buildable = c.normalizeBuild({ species: 'Azumarill', fast: 'bubble', charge1: 'play rough', charge2: 'hydro pump' });
-  ok(c.buildStatus(buildable, owned) === 'buildable', 'one move differs -> buildable');
-  ok(c.buildNeeds(buildable, owned).join('|') === 'hydro pump', 'needs lists only the missing move');
-
-  const missing = c.normalizeBuild({ species: 'Lickitung', fast: 'lick', charge1: 'body slam' });
-  ok(c.buildStatus(missing, owned) === 'missing', 'species not owned -> missing');
-  ok(c.buildNeeds(missing, owned).length === 2, 'missing lists every move it needs');
-
-  const caseInsensitive = c.normalizeBuild({ species: 'AZUMARILL', fast: 'BUBBLE', charge1: 'Play Rough' });
-  ok(c.buildStatus(caseInsensitive, owned) === 'built', 'matching ignores case');
-
-  const twoMove = c.normalizeBuild({ species: 'Medicham', fast: 'counter', charge1: 'dynamic punch' });
-  ok(c.buildStatus(twoMove, owned) === 'built', 'two-move build matches a two-move owned');
-
-  const needsSecond = c.normalizeBuild({ species: 'Medicham', fast: 'counter', charge1: 'dynamic punch', charge2: 'ice punch' });
-  ok(c.buildStatus(needsSecond, owned) === 'buildable', 'owned lacks the second charge move');
-
-  ok(c.buildStatus(built, []) === 'missing', 'empty owned list means everything is missing');
+  ok(samples.every(b => !b.built || b.have), 'invariant holds across samples');
 }
 
-section('forms — shadow / alolan / therian');
+section('buildStatus — derived from two booleans');
 {
-  const owned = [
-    c.normalizeOwned({ species: 'Azumarill', moves: ['bubble', 'play rough'] }),                        // normal
-    c.normalizeOwned({ species: 'Azumarill', form: 'Shadow', moves: ['bubble', 'play rough'] }),        // shadow
-    c.normalizeOwned({ species: 'Ninetales', form: 'Alolan', moves: ['powder snow', 'weather ball'] }),
-  ];
+  ok(c.buildStatus(c.normalizeBuild({ built: true })) === 'built', 'built -> built');
+  ok(c.buildStatus(c.normalizeBuild({ have: true })) === 'buildable', 'have only -> buildable');
+  ok(c.buildStatus(c.normalizeBuild({})) === 'missing', 'neither -> missing');
+  ok(c.buildStatus(c.normalizeBuild({ built: false, have: false })) === 'missing', 'explicit false -> missing');
+  ok(c.buildStatus(c.normalizeBuild({ built: true, have: true })) === 'built', 'both true -> built');
+}
 
-  // a shadow build is NOT satisfied by a normal Azumarill, and vice versa
-  const shadowBuild = c.normalizeBuild({ species: 'Azumarill', form: 'shadow', fast: 'bubble', charge1: 'play rough' });
-  ok(c.buildStatus(shadowBuild, owned) === 'built', 'shadow build matches the shadow owned entry');
-  ok(c.buildStatus(shadowBuild, [owned[0]]) === 'missing', 'normal Azumarill does NOT satisfy a shadow build');
+section('buildKey — league + species + form is identity');
+{
+  const a = c.normalizeBuild({ league: 'great', species: 'Azumarill' });
+  const b = c.normalizeBuild({ league: 'great', species: ' azumarill ', form: 'NORMAL' });
+  ok(c.buildKey(a) === c.buildKey(b), 'same entry despite case/padding');
+  const shadow = c.normalizeBuild({ league: 'great', species: 'Azumarill', form: 'shadow' });
+  ok(c.buildKey(a) !== c.buildKey(shadow), 'shadow is a different entry');
+  const ultra = c.normalizeBuild({ league: 'ultra', species: 'Azumarill' });
+  ok(c.buildKey(a) !== c.buildKey(ultra), 'different league is a different entry');
+  // movesets are NOT part of identity any more
+  ok(c.buildKey(a) === c.buildKey(c.normalizeBuild({ league: 'great', species: 'Azumarill' })),
+     'no move fields in the key');
+}
 
-  const normalBuild = c.normalizeBuild({ species: 'Azumarill', fast: 'bubble', charge1: 'play rough' });
-  ok(c.buildStatus(normalBuild, [owned[1]]) === 'missing', 'shadow Azumarill does NOT satisfy a normal build');
+section('addBuild is pure and rejects duplicates');
+{
+  const s0 = { builds: [] };
+  const s1 = c.addBuild(s0, { league: 'great', species: 'Azumarill' });
+  ok(s0.builds.length === 0, 'original untouched');
+  ok(s1.builds.length === 1, 'build appended');
 
-  // alolan vs kanto are separate Pokemon
-  const alolan = c.normalizeBuild({ species: 'Ninetales', form: 'Alolan', fast: 'powder snow', charge1: 'weather ball' });
-  const kanto = c.normalizeBuild({ species: 'Ninetales', fast: 'ember', charge1: 'fire blast' });
-  ok(c.buildStatus(alolan, owned) === 'built', 'alolan build matches alolan owned');
-  ok(c.buildStatus(kanto, owned) === 'missing', 'kanto build is missing even though alolan is owned');
+  let threw = false;
+  try { c.addBuild(s1, { league: 'great', species: 'Azumarill', form: 'normal' }); } catch (e) { threw = true; }
+  ok(threw, 'duplicate league+species+form rejected');
 
-  // form matching is case and space insensitive
-  const messy = c.normalizeBuild({ species: 'Azumarill', form: '  SHADOW  ', fast: 'bubble', charge1: 'play rough' });
-  ok(c.buildStatus(messy, owned) === 'built', 'form match ignores case and padding');
+  const s2 = c.addBuild(s1, { league: 'great', species: 'Azumarill', form: 'shadow' });
+  ok(s2.builds.length === 2, 'shadow form is allowed alongside normal');
 
-  // default form is 'normal' on both sides, so omitting it keeps working
-  ok(c.normalizeOwned({ species: 'Azumarill' }).form === 'normal', 'owned defaults to normal');
-  ok(c.normalizeBuild({ species: 'Azumarill' }).form === 'normal', 'build defaults to normal');
-  ok(c.buildStatus(normalBuild, owned) === 'built', 'omitted form still matches omitted form');
+  const s3 = c.addBuild(s2, { league: 'ultra', species: 'Azumarill' });
+  ok(s3.builds.length === 3, 'same species in another league is allowed');
+}
 
-  // a wrong-moves shadow is buildable, not missing
-  const shadowWrong = c.normalizeBuild({ species: 'Azumarill', form: 'shadow', fast: 'bubble', charge1: 'hydro pump' });
-  ok(c.buildStatus(shadowWrong, owned) === 'buildable', 'shadow with wrong move is buildable, not missing');
-  ok(c.buildNeeds(shadowWrong, owned).join('|') === 'hydro pump', 'needs reports the missing move on the shadow');
+section('removeBuild');
+{
+  let s = { builds: [] };
+  s = c.addBuild(s, { id: 'x', species: 'Azumarill' });
+  s = c.addBuild(s, { id: 'y', species: 'Lickitung' });
+  const s2 = c.removeBuild(s, 'x');
+  ok(s2.builds.length === 1 && s.builds.length === 2, 'remove is pure');
+  ok(s2.builds[0].id === 'y', 'the right one was removed');
+  ok(c.removeBuild(s, 'nope').builds.length === 2, 'unknown id is a no-op');
+}
 
-  // two entries of the same species, different forms, coexist
-  ok(owned.filter(o => o.species === 'Azumarill').length === 2, 'normal and shadow coexist as separate entries');
+section('setBuilt');
+{
+  let s = { builds: [] };
+  s = c.addBuild(s, { id: 'a', species: 'Azumarill' });            // missing
+  s = c.setBuilt(s, 'a', true);
+  ok(s.builds[0].built === true && s.builds[0].have === true, 'building implies having');
+  ok(c.buildStatus(s.builds[0]) === 'built', 'now reads as built');
+
+  s = c.setBuilt(s, 'a', false);
+  ok(s.builds[0].built === false, 'un-built');
+  ok(s.builds[0].have === true, 'still have the Pokemon after un-building');
+  ok(c.buildStatus(s.builds[0]) === 'buildable', 'now reads as buildable');
+
+  // un-building from an owned state must not lose ownership
+  let s2 = { builds: [] };
+  s2 = c.addBuild(s2, { id: 'b', species: 'Medicham', have: true });
+  s2 = c.setBuilt(s2, 'b', true);
+  s2 = c.setBuilt(s2, 'b', false);
+  ok(s2.builds[0].have === true, 'ownership survives a build/unbuild cycle');
+  ok(c.setBuilt(s, 'ghost', true).builds.length === 1, 'unknown id is a no-op');
+}
+
+section('setHave');
+{
+  let s = { builds: [] };
+  s = c.addBuild(s, { id: 'a', species: 'Azumarill', built: true });
+  s = c.setHave(s, 'a', false);
+  ok(s.builds[0].have === false, 'have turned off');
+  ok(s.builds[0].built === false, 'built cleared to protect the invariant');
+  ok(c.buildStatus(s.builds[0]) === 'missing', 'now reads as missing');
+
+  s = c.setHave(s, 'a', true);
+  ok(s.builds[0].have === true && s.builds[0].built === false, 'have on does not imply built');
+  ok(c.buildStatus(s.builds[0]) === 'buildable', 'now reads as buildable');
+
+  let s2 = { builds: [] };
+  s2 = c.addBuild(s2, { id: 'b', species: 'Medicham', have: true, built: true });
+  s2 = c.setHave(s2, 'b', true);
+  ok(s2.builds[0].built === true, 're-asserting have keeps built');
 }
 
 section('leagueSummary');
 {
-  const owned = [c.normalizeOwned({ species: 'Azumarill', moves: ['bubble', 'play rough'] })];
   const builds = [
-    c.normalizeBuild({ league: 'great', species: 'Azumarill', fast: 'bubble', charge1: 'play rough' }),
-    c.normalizeBuild({ league: 'great', species: 'Azumarill', fast: 'bubble', charge1: 'hydro pump' }),
-    c.normalizeBuild({ league: 'great', species: 'Lickitung', fast: 'lick', charge1: 'body slam' }),
-    c.normalizeBuild({ league: 'master', species: 'Giratina', fast: 'shadow claw', charge1: 'dragon claw' }),
+    c.normalizeBuild({ league: 'great', species: 'Azumarill', built: true }),
+    c.normalizeBuild({ league: 'great', species: 'Medicham', have: true }),
+    c.normalizeBuild({ league: 'great', species: 'Lickitung' }),
+    c.normalizeBuild({ league: 'master', species: 'Dialga' }),
   ];
-  const great = c.leagueSummary(builds, owned, 'great');
+  const great = c.leagueSummary(builds, 'great');
   ok(great.built === 1 && great.buildable === 1 && great.missing === 1, 'great counts each state');
-  ok(great.total === 3, 'great total excludes master');
-  const master = c.leagueSummary(builds, owned, 'master');
-  ok(master.total === 1 && master.missing === 1, 'master is separate');
-  const all = c.leagueSummary(builds, owned, null);
-  ok(all.total === 4, 'no league filter counts everything');
-  const empty = c.leagueSummary([], [], 'great');
-  ok(empty.total === 0 && empty.built === 0, 'empty is safe');
+  ok(great.total === 3, 'great excludes master');
+  ok(c.leagueSummary(builds, 'ultra').total === 0, 'empty league is zero');
+  ok(c.leagueSummary(builds, null).total === 4, 'no filter counts all');
+  ok(c.leagueSummary([], 'great').total === 0, 'empty list is safe');
 }
 
 section('allLeagueSummaries');
 {
-  const sums = c.allLeagueSummaries([], []);
+  const sums = c.allLeagueSummaries([]);
   ok(sums.length === 3, 'one row per league');
   ok(sums.map(s => s.league).join(',') === 'great,ultra,master', 'in league order');
 }
 
 section('export / import');
 {
-  let state = { owned: [], builds: [] };
-  state.owned.push(c.normalizeOwned({ id: 'o1', species: 'Azumarill', moves: ['bubble'] }));
-  state.builds.push(c.normalizeBuild({ id: 'b1', league: 'ultra', species: 'Giratina', fast: 'shadow claw' }));
-  const text = c.exportJSON(state);
-  ok(JSON.parse(text).v === 1, 'versioned');
+  let s = { builds: [] };
+  s = c.addBuild(s, { id: 'k', league: 'ultra', species: 'Giratina', form: 'altered', have: true });
+  const text = c.exportJSON(s);
+  ok(JSON.parse(text).v === 3, 'versioned 3');
   const back = c.importJSON(text);
-  ok(back.owned.length === 1 && back.builds.length === 1, 'counts survive');
-  ok(back.builds[0].league === 'ultra' && back.builds[0].species === 'Giratina', 'fields survive');
-  ok(c.importJSON('{"owned":"nope"}').owned.length === 0, 'bad shape becomes empty');
+  ok(back.builds.length === 1, 'round-trip count');
+  ok(back.builds[0].league === 'ultra' && back.builds[0].form === 'altered', 'fields survive');
+  ok(back.builds[0].have === true && back.builds[0].built === false, 'toggles survive');
+  ok(c.importJSON('{"builds":"nope"}').builds.length === 0, 'bad shape becomes empty');
   let threw = false; try { c.importJSON('not json'); } catch (e) { threw = true; }
   ok(threw, 'invalid JSON throws');
 }

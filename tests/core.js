@@ -1,118 +1,124 @@
 /* Pure core for the PvP build tracker. No DOM — so tests can require it.
-   index.html mirrors this block; keep the two in sync. */
+   index.html mirrors this block; keep the two in sync.
+
+   DESIGN (revised twice on 2026-12-12):
+   v1 tracked a species inventory with move lists and derived states by comparing
+      builds against it — you had to enter every Pokemon you own to make it work.
+   v2 was a build checklist with movesets.
+   v3 (this): movesets aren't the point. A build is league + Pokemon + form, plus
+      two toggles: `have` (do I own it) and `built` (did I make this build).
+      The three states fall out of those two booleans.
+
+   Invariant: built => have. You cannot have built something you do not own. */
 
 const LEAGUES = ['great', 'ultra', 'master'];
 
 function clean(s) { return String(s || '').trim().toLowerCase(); }
 
 /* Form is part of identity. A shadow Azumarill and a regular one are different
-   competitive Pokemon (different stats, different matchups) - as are Alolan vs
-   Kanto Ninetales and Therian vs Incarnate Tornadus. So the key is species + form,
-   never species alone. Empty form means 'normal', so the common case stays one word. */
+   competitive Pokemon, so the key is species + form. Empty form = 'normal'. */
 function cleanForm(f) {
   const c = clean(f).replace(/\s+/g, ' ');
   return c || 'normal';
 }
+
 function cleanName(s) {
   const t = String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
 }
 
-/* Moves are compared case-insensitively, so store them normalised. */
-function normalizeMoves(list) {
-  const out = [];
-  const seen = new Set();
-  for (const m of Array.isArray(list) ? list : []) {
-    const c = clean(m);
-    if (c && !seen.has(c)) { seen.add(c); out.push(c); }
-  }
-  return out.slice(0, 6);
-}
-
-function normalizeOwned(raw = {}) {
-  const now = Date.now();
-  return {
-    id: String(raw.id || 'own_' + now + '_' + Math.random().toString(36).slice(2, 7)),
-    species: cleanName(raw.species) || 'Unknown',
-    form: cleanForm(raw.form),
-    moves: normalizeMoves(raw.moves),
-    created: Number(raw.created) || now,
-    updated: Number(raw.updated) || now,
-  };
-}
+function bool(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
 
 function normalizeBuild(raw = {}) {
   const now = Date.now();
-  const league = LEAGUES.includes(raw.league) ? raw.league : 'great';
-  const fast = clean(raw.fast), charge1 = clean(raw.charge1), charge2 = clean(raw.charge2);
+  const built = bool(raw.built);
+  // Invariant: built => have. You cannot have built a Pokemon you do not own.
+  const have = built ? true : bool(raw.have);
   return {
     id: String(raw.id || 'bld_' + now + '_' + Math.random().toString(36).slice(2, 7)),
-    league,
+    league: LEAGUES.includes(raw.league) ? raw.league : 'great',
     species: cleanName(raw.species) || 'Unknown',
     form: cleanForm(raw.form),
-    fast,
-    charge1,
-    charge2,          // optional
+    built,
+    have,
     notes: String(raw.notes || '').slice(0, 200),
     created: Number(raw.created) || now,
     updated: Number(raw.updated) || now,
   };
 }
 
-/* The moves a build requires. charge2 is optional, so an empty one isn't needed. */
-function buildMoves(build) {
-  return normalizeMoves([build.fast, build.charge1, build.charge2]);
+/* The whole app in one function: derived from two booleans, never typed. */
+function buildStatus(build) {
+  if (build.built) return 'built';
+  return build.have ? 'buildable' : 'missing';
 }
 
-/* Match on species AND form. Owning a regular Azumarill does not mean you own
-   the shadow one, so form is part of the lookup, not decoration. */
-function findOwned(species, form, owned) {
-  const key = clean(species), f = cleanForm(form);
-  return (owned || []).find(o => clean(o.species) === key && cleanForm(o.form) === f) || null;
+/* Identity: same league + species + form is the same entry. A second Azumarill in
+   Great League would be noise in a checklist — you either built it or you didn't. */
+function buildKey(build) {
+  return [build.league, clean(build.species), cleanForm(build.form)].join('::');
 }
 
-/* Which moves does this build still need? Empty array = nothing missing. */
-function buildNeeds(build, owned) {
-  const entry = findOwned(build.species, build.form, owned);
-  if (!entry) return buildMoves(build);
-  const have = new Set(normalizeMoves(entry.moves));
-  return buildMoves(build).filter(m => !have.has(m));
+function addBuild(state, raw) {
+  const b = normalizeBuild(raw);
+  const key = buildKey(b);
+  if (state.builds.some(x => buildKey(x) === key)) {
+    throw new Error('that Pokemon is already on this league');
+  }
+  return { ...state, builds: [...state.builds, b] };
 }
 
-/* The whole app in one function: derived, never typed. */
-function buildStatus(build, owned) {
-  const entry = findOwned(build.species, build.form, owned);
-  if (!entry) return 'missing';
-  return buildNeeds(build, owned).length === 0 ? 'built' : 'buildable';
+function removeBuild(state, id) {
+  return { ...state, builds: state.builds.filter(b => b.id !== id) };
 }
 
-function leagueSummary(builds, owned, league) {
+/* Toggle "built". Turning it on implies you have the species; turning it off
+   leaves "have" alone, because you still own the Pokemon you un-built. */
+function setBuilt(state, id, built) {
+  const want = bool(built);
+  return {
+    ...state,
+    builds: state.builds.map(b => b.id !== id ? b : normalizeBuild({
+      ...b, built: want, have: want ? true : b.have, updated: Date.now(),
+    })),
+  };
+}
+
+/* Toggle "have". Turning it off must clear "built" too, or the invariant breaks. */
+function setHave(state, id, have) {
+  const want = bool(have);
+  return {
+    ...state,
+    builds: state.builds.map(b => b.id !== id ? b : normalizeBuild({
+      ...b, have: want, built: want ? b.built : false, updated: Date.now(),
+    })),
+  };
+}
+
+function leagueSummary(builds, league) {
   const sum = { league, built: 0, buildable: 0, missing: 0, total: 0 };
   for (const b of builds || []) {
     if (league && b.league !== league) continue;
-    sum[buildStatus(b, owned)]++;
+    sum[buildStatus(b)]++;
     sum.total++;
   }
   return sum;
 }
 
-function allLeagueSummaries(builds, owned) {
-  return LEAGUES.map(l => leagueSummary(builds, owned, l));
+function allLeagueSummaries(builds) {
+  return LEAGUES.map(l => leagueSummary(builds, l));
 }
 
 function exportJSON(state) {
-  return JSON.stringify({ v: 1, owned: state.owned, builds: state.builds }, null, 2);
+  return JSON.stringify({ v: 3, builds: state.builds }, null, 2);
 }
 
 function importJSON(text) {
   const raw = JSON.parse(text);
   if (!raw || typeof raw !== 'object') throw new Error('not an object');
-  return {
-    owned: (Array.isArray(raw.owned) ? raw.owned : []).map(normalizeOwned),
-    builds: (Array.isArray(raw.builds) ? raw.builds : []).map(normalizeBuild),
-  };
+  return { builds: (Array.isArray(raw.builds) ? raw.builds : []).map(normalizeBuild) };
 }
 
-module.exports = { LEAGUES, clean, cleanForm, cleanName, normalizeMoves, normalizeOwned,
-                   normalizeBuild, buildMoves, findOwned, buildNeeds, buildStatus,
+module.exports = { LEAGUES, clean, cleanForm, cleanName, normalizeBuild, buildStatus,
+                   buildKey, addBuild, removeBuild, setBuilt, setHave,
                    leagueSummary, allLeagueSummaries, exportJSON, importJSON };

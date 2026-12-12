@@ -1,81 +1,64 @@
-# PvP Build Tracker — Spec v0.1
+# PvP Build Tracker — Spec v3
 
-**What:** track which Pokémon GO PvP builds you have, which you *could* build but
-haven't, and which you're missing — per league.
+**What:** a checklist of the PvP Pokémon you care about, per league. Two toggles each:
+do I **have** it, did I **build** it. Three columns fall out.
 
-**Why:** the game shows you your Pokémon. It doesn't tell you which builds are ready.
-This answers "what can I actually field in Great League right now, and what's a
-one-TM fix away."
+**Why:** "what can I field in Great League right now, and what's one TM away?"
 
-## The core idea
+## Design history (read this before changing anything)
 
-Two lists in, three states out. You never type a state — the app derives it.
+- **v1** tracked a species inventory with move lists, deriving states by comparing builds
+  against it. Rejected: you had to enter *every Pokémon you own* to make it work.
+- **v2** was a build checklist with movesets. Rejected: movesets aren't the goal.
+- **v3 (this)** — a build is **league + Pokémon + form**, plus two booleans. Nothing else.
+  Data entry scales with the builds you care about, not your whole collection.
 
-- **owned** — species + the moves you actually have on it
-- **builds** — species + moves, one per league
+**Out of scope on purpose:** movesets, candy, XL, stardust, IVs, levels, multi-account.
+
+## The three states (derived, never typed)
 
 | State | Rule |
 |---|---|
-| ✅ **built** | you own the species **and** every move the build needs |
-| 🔨 **buildable** | you own the species, but at least one move doesn't match |
-| ❌ **missing** | you don't own the species at all |
+| ✅ **built** | `built` is on |
+| 🔨 **buildable** | `have` on, `built` off |
+| ❌ **missing** | both off |
 
-**Out of scope on purpose (decided 2026-12-12):** candy, XL, stardust, IVs, levels.
-"Missing" means *do I have this Pokémon at all*. Not a resource tracker.
+**Invariant: `built` ⇒ `have`.** You cannot have built something you don't own. Two
+consequences, both enforced in code and tested:
 
-### Forms are part of identity (added 2026-12-12)
+- Turning **BUILT** on switches **HAVE** on automatically
+- Turning **HAVE** off clears **BUILT**
 
-A **shadow** Azumarill and a regular one are different competitive Pokémon — different
-stats, different matchups. Same for Alolan vs Kanto Ninetales, Therian vs Incarnate
-Tornadus. So the match key is **species + form**, never species alone.
+Un-building does *not* clear ownership — you still own the Pokémon you un-built.
 
-- Empty form means `normal`, so the common case stays one word to type
-- Owning a normal Azumarill does **not** satisfy a shadow build (and vice versa)
-- Form matching ignores case and padding — you'll type these on a phone
+## Identity
 
-**Scope note:** single account (main). No multi-account tagging.
+`league + species + form`. Form matters: a shadow Azumarill is a different competitive
+Pokémon from a regular one. Empty form means `normal`, so the common case is one word.
+Same species in two leagues = two entries. Same species + form twice in one league = rejected.
 
-## Data shape (`localStorage["pvp.builds.v1"]`)
+## Data shape (`localStorage["pvp.builds.v3"]`)
 
 ```js
-{
-  owned:  [ { id, species, form, moves: [ "bubble", "play rough", "ice beam" ], created, updated } ],
-  builds: [ { id, league, species, form, fast, charge1, charge2, notes, created, updated } ]
-}
+{ builds: [ { id, league, species, form, built, have, notes, created, updated } ] }
 ```
 
-`charge2` is optional — some builds are fast + one charge move. Moves are compared
-case-insensitively with whitespace trimmed, because you'll type them off a phone.
+## Pure functions (tested without a browser)
 
-## Pure functions (testable without a browser)
-
-| fn | does |
-|---|---|
-| `normalizeOwned(raw)` | validate/clamp an owned entry |
-| `normalizeBuild(raw)` | validate/clamp a build, whitelist the league |
-| `cleanForm(f)` | normalise a form, defaulting to `normal` |
-| `findOwned(species, form, owned)` | lookup by species **and** form |
-| `buildStatus(build, owned)` | `'built' \| 'buildable' \| 'missing'` |
-| `buildNeeds(build, owned)` | the moves this build is still missing |
-| `leagueSummary(builds, owned, league)` | counts of each state for one league |
-| `allLeagueSummaries(builds, owned)` | the same for every league |
-| `exportJSON(state)` / `importJSON(text)` | backup round-trip |
+`normalizeBuild`, `buildStatus`, `buildKey`, `addBuild`, `removeBuild`, `setBuilt`,
+`setHave`, `leagueSummary`, `allLeagueSummaries`, `exportJSON`, `importJSON`.
 
 ## Milestones
 
-- **M0 — bench open** ✅: repo, spec, tested core, empty shell.
-- **M1 — add an owned Pokémon.** ✅ Species, optional form, comma-separated moves.
-  Same species + same form **merges** moves rather than duplicating the entry — one
-  Pokémon has one moveset, so a second entry would be a lie.
-- **M2 — add a build.** League + species + moves. *Winslow writes this.*
-- **M3 — the board.** Three columns per league: built / buildable / missing.
-  *Winslow writes this.*
-- **M4 — export/import.** Backup buttons.
+- **M0** ✅ bench open: repo, spec, tested core, empty shell
+- **M1** ✅ the board: three columns per league, derived
+- **M2** ✅ add a Pokémon + toggle have/built
+- **M3** export/import backup
+- **M4** notes per entry, if wanted
 
 ## Rules for contributors (including future Rook)
 
 - Single-file app. All HTML/CSS/JS in `index.html`. No build step, no runtime deps.
-- Pure functions live in `tests/core.js` and are exported; `index.html` mirrors them.
-  Keep the two in sync.
-- Every milestone ships with tests. `npm test` green or it doesn't land.
+- `tests/core.js` is the tested source of truth; `index.html` mirrors it. Keep in sync.
+- Every change ships with tests. `npm test` green or it doesn't land.
 - Never put real account data in the repo. Tests use fake Pokémon.
