@@ -30,6 +30,12 @@ FORMATS = {
     'classic':     ('Classic Cup',     1500,  'classic'),
     'premier':     ('Premier Cup',     1500,  'premier'),
     'mega':        ('Mega Cup',        1500,  'mega'),
+    # Battle Frontier (a Pokémon GO thing, not the mainline facility). Slugs are
+    # irregular: the two 1500 formats are bare names, the CP variants are concatenated.
+    'bf_aurora':   ('Battle Frontier: Aurora', 1500,  'aurora'),
+    'bf_onyx':     ('Battle Frontier: Onyx',   1500,  'onyx'),
+    'bf_ultra':    ('Battle Frontier: Ultra',  2500,  'battlefrontierultra'),
+    'bf_master':   ('Battle Frontier: Master', 10000, 'battlefrontiermaster'),
 }
 
 LEAGUE_IDS = ['great', 'ultra', 'master']

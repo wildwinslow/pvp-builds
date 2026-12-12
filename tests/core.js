@@ -18,7 +18,12 @@ const CUP_IDS = ['element', 'fantasy', 'fossil', 'retro', 'jungle', 'sunshine',
                  'kanto', 'johto', 'hoenn', 'sinnoh', 'galar', 'championship',
                  'classic', 'premier', 'mega'];
 
-const FORMAT_IDS = [...LEAGUE_IDS, ...CUP_IDS];
+/* Battle Frontier is a Pokemon GO competitive thing of its own (not the mainline
+   facility, and not an official league). It has four fixed formats rather than
+   a weekly rotation, so it gets its own group in the UI. */
+const FRONTIER_IDS = ['bf_aurora', 'bf_onyx', 'bf_ultra', 'bf_master'];
+
+const FORMAT_IDS = [...LEAGUE_IDS, ...CUP_IDS, ...FRONTIER_IDS];
 
 const FORMAT_NAMES = {
   great: 'Great League', ultra: 'Ultra League', master: 'Master League',
@@ -27,6 +32,8 @@ const FORMAT_NAMES = {
   kanto: 'Kanto Cup', johto: 'Johto Cup', hoenn: 'Hoenn Cup',
   sinnoh: 'Sinnoh Cup', galar: 'Galar Cup', championship: 'Championship',
   classic: 'Classic Cup', premier: 'Premier Cup', mega: 'Mega Cup',
+  bf_aurora: 'Battle Frontier: Aurora', bf_onyx: 'Battle Frontier: Onyx',
+  bf_ultra: 'Battle Frontier: Ultra', bf_master: 'Battle Frontier: Master',
 };
 
 function clean(s) { return String(s || '').trim().toLowerCase(); }
@@ -46,13 +53,23 @@ function cleanName(s) {
 function bool(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
 
 function isCup(id) { return CUP_IDS.includes(id); }
+function isFrontier(id) { return FRONTIER_IDS.includes(id); }
 function isLeague(id) { return LEAGUE_IDS.includes(id); }
 
-/* The board order: current cup first (if set), then leagues, then other cups. */
+/* Board order: current cup first (if set), then leagues, then other cups, then
+   Battle Frontier at the end — it's a separate circuit, not part of the rotation. */
 function formatOrder(currentCup) {
   const cup = isCup(currentCup) ? currentCup : null;
   const rest = CUP_IDS.filter(c => c !== cup);
-  return cup ? [cup, ...LEAGUE_IDS, ...rest] : [...LEAGUE_IDS, ...rest];
+  const base = cup ? [cup, ...LEAGUE_IDS, ...rest] : [...LEAGUE_IDS, ...rest];
+  return [...base, ...FRONTIER_IDS];
+}
+
+/* Which formats show without expanding: leagues, the current cup, and always
+   the Battle Frontier group (it's the circuit you asked to see by default). */
+function defaultVisible(currentCup) {
+  return formatOrder(currentCup).filter(f =>
+    LEAGUE_IDS.includes(f) || isFrontier(f) || f === currentCup);
 }
 
 function normalizeBuild(raw = {}) {
@@ -166,7 +183,8 @@ function importJSON(text) {
   };
 }
 
-module.exports = { LEAGUE_IDS, CUP_IDS, FORMAT_IDS, FORMAT_NAMES, clean, cleanForm,
-                   cleanName, isCup, isLeague, formatOrder, normalizeBuild, buildStatus,
+module.exports = { LEAGUE_IDS, CUP_IDS, FRONTIER_IDS, FORMAT_IDS, FORMAT_NAMES,
+                   clean, cleanForm, cleanName, isCup, isLeague, isFrontier,
+                   formatOrder, defaultVisible, normalizeBuild, buildStatus,
                    buildKey, addBuild, removeBuild, setBuilt, setHave, mergeCurated,
                    formatSummary, exportJSON, importJSON };

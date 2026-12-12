@@ -7,21 +7,66 @@ section('formats');
 {
   ok(c.LEAGUE_IDS.join(',') === 'great,ultra,master', 'three open leagues');
   ok(c.CUP_IDS.length === 15, 'fifteen cups: ' + c.CUP_IDS.length);
-  ok(c.FORMAT_IDS.length === 18, 'eighteen formats total');
+  ok(c.FORMAT_IDS.length === 22, 'twenty-two formats total');
   ok(c.FORMAT_IDS.every(id => c.FORMAT_NAMES[id]), 'every format has a display name');
   ok(c.isCup('element') && !c.isCup('great'), 'isCup discriminates');
   ok(c.isLeague('ultra') && !c.isLeague('retro'), 'isLeague discriminates');
+}
+
+section('Battle Frontier');
+{
+  ok(c.FRONTIER_IDS.length === 4, 'four Battle Frontier formats');
+  ok(c.FRONTIER_IDS.join(',') === 'bf_aurora,bf_onyx,bf_ultra,bf_master', 'ids in order');
+  ok(c.FRONTIER_IDS.every(id => c.FORMAT_NAMES[id]), 'all have display names');
+  ok(c.FRONTIER_IDS.every(id => c.FORMAT_IDS.includes(id)), 'all are valid formats');
+  ok(c.isFrontier('bf_aurora') && !c.isFrontier('great'), 'isFrontier discriminates');
+  ok(!c.isCup('bf_onyx'), 'Battle Frontier is NOT a cup');
+  ok(!c.isLeague('bf_master'), 'and not a league either');
+}
+
+section('formatOrder — current cup first, Battle Frontier last');
+{
+  const none = c.formatOrder('');
+  ok(none.slice(0, 3).join(',') === 'great,ultra,master', 'leagues first');
+  ok(none.slice(-4).join(',') === 'bf_aurora,bf_onyx,bf_ultra,bf_master', 'frontier at the end');
+  ok(none.length === 22, 'all 22 formats: ' + none.length);
+  const withCup = c.formatOrder('jungle');
+  ok(withCup[0] === 'jungle', 'cup first');
+  ok(withCup.slice(-4).join(',') === c.FRONTIER_IDS.join(','), 'frontier still last');
+  ok(withCup.length === 22, 'still all formats');
+}
+
+section('defaultVisible — frontier always shows, other cups hidden');
+{
+  const v = c.defaultVisible('');
+  ok(v.length === 7, '3 leagues + 4 frontier: ' + v.length);
+  ok(v.includes('bf_aurora') && v.includes('bf_master'), 'frontier visible by default');
+  ok(!v.includes('element') && !v.includes('retro'), 'other cups hidden');
+  const withCup = c.defaultVisible('jungle');
+  ok(withCup.length === 8, 'cup adds one: ' + withCup.length);
+  ok(withCup[0] === 'jungle', 'cup is first');
+  ok(withCup.includes('bf_onyx'), 'frontier still visible');
+  ok(c.defaultVisible('bf_aurora').length === 7, 'a frontier id is not treated as a cup');
+}
+
+section('normalizeBuild with frontier formats');
+{
+  ok(c.normalizeBuild({ format: 'bf_onyx', species: 'Regirock' }).format === 'bf_onyx', 'frontier format kept');
+  ok(c.normalizeBuild({ format: 'nonsense' }).format === 'great', 'unknown still falls back');
+  const a = c.normalizeBuild({ format: 'bf_aurora', species: 'Dachsbun' });
+  const b = c.normalizeBuild({ format: 'bf_onyx', species: 'Dachsbun' });
+  ok(c.buildKey(a) !== c.buildKey(b), 'same Pokemon in two frontier formats is separate');
 }
 
 section('formatOrder — current cup goes first');
 {
   const none = c.formatOrder('');
   ok(none.slice(0, 3).join(',') === 'great,ultra,master', 'no cup: leagues first');
-  ok(none.length === 18, 'all formats present');
+  ok(none.length === 22, 'all formats present');
   const withCup = c.formatOrder('jungle');
   ok(withCup[0] === 'jungle', 'current cup is first');
   ok(withCup.slice(1, 4).join(',') === 'great,ultra,master', 'leagues follow');
-  ok(withCup.length === 18, 'still all formats');
+  ok(withCup.length === 22, 'still all formats');
   ok(withCup.filter(f => f === 'jungle').length === 1, 'cup not duplicated');
   ok(c.formatOrder('nonsense')[0] === 'great', 'invalid cup falls back to leagues-first');
   ok(c.formatOrder('great')[0] === 'great', 'a league id is not treated as a cup');
