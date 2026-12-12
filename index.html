@@ -10,24 +10,40 @@
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink);
          font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  .wrap { max-width:820px; margin:0 auto; padding:24px 16px 64px; }
+  .wrap { max-width:980px; margin:0 auto; padding:24px 16px 64px; }
   h1 { font-size:22px; letter-spacing:.08em; margin:0 0 4px; }
   h1 .n { color:var(--accent); }
   .sub { color:var(--dim); font-size:13px; margin-bottom:20px; }
   .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px;
            padding:16px; margin-bottom:16px; }
   .panel h2 { font-size:13px; letter-spacing:.1em; text-transform:uppercase;
-              color:var(--dim); margin:0 0 12px; font-weight:600; }
-  .empty { color:var(--dim); text-align:center; padding:28px 12px; font-size:14px; }
-  .empty b { display:block; color:var(--ink); letter-spacing:.08em; margin-bottom:6px; }
+              color:var(--dim); margin:0 0 4px; font-weight:600; }
+  .count { color:var(--dim); font-size:12px; margin-bottom:12px; }
   code { background:#000; padding:1px 5px; border-radius:4px; font-size:13px; }
-  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--dim); margin-top:10px; }
-  .legend span::before { content:''; display:inline-block; width:9px; height:9px;
-                         border-radius:2px; margin-right:6px; }
-  .legend .b::before { background:var(--built); }
-  .legend .c::before { background:var(--can); }
-  .legend .m::before { background:var(--missing); }
   .foot { color:var(--dim); font-size:12px; text-align:center; margin-top:28px; }
+
+  /* ---- the board: three columns per league ---- */
+  .cols { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .col { background:#000; border:1px solid var(--line); border-radius:8px; padding:10px;
+         min-height:120px; display:flex; flex-direction:column; }
+  .col h3 { font-size:11px; letter-spacing:.1em; text-transform:uppercase; margin:0 0 8px;
+            display:flex; align-items:center; gap:6px; }
+  .col h3 .dot { width:8px; height:8px; border-radius:2px; flex:none; }
+  .col h3 .n { margin-left:auto; color:var(--dim); font-weight:400; }
+  .col.built h3 { color:var(--built); } .col.built .dot { background:var(--built); }
+  .col.can   h3 { color:var(--can); }   .col.can   .dot { background:var(--can); }
+  .col.miss  h3 { color:var(--missing); } .col.miss .dot { background:var(--missing); }
+  .col .none { color:var(--dim); font-size:13px; padding:14px 4px; text-align:center; }
+
+  .build { border-top:1px solid var(--line); padding:8px 0; }
+  .build:first-of-type { border-top:none; }
+  .build .nm { font-weight:600; font-size:14px; }
+  .build .nm .form { color:var(--accent); font-weight:400; font-size:12px; }
+  .build .mv { color:var(--dim); font-size:12px; margin-top:2px; }
+  .build .need { color:var(--can); font-size:12px; margin-top:3px; }
+  .build .note { color:var(--dim); font-size:12px; font-style:italic; margin-top:3px; }
+
+  @media (max-width:700px) { .cols { grid-template-columns:1fr; } }
 </style>
 </head>
 <body>
@@ -35,64 +51,188 @@
   <h1>⚔️ PVP <span class="n">BUILDS</span></h1>
   <div class="sub">What you have, what you could build, what you're missing &middot; per league</div>
 
-  <div class="panel">
-    <h2>Great League</h2>
-    <div class="empty">
-      <b>NO BUILDS YET</b>
-      Add a few builds and this fills with three columns: built, buildable, missing.
-      That's Milestone M3.
-    </div>
-  </div>
-
-  <div class="panel">
-    <h2>Ultra League</h2>
-    <div class="empty"><b>NO BUILDS YET</b>Same idea, different league.</div>
-  </div>
-
-  <div class="panel">
-    <h2>Master League</h2>
-    <div class="empty"><b>NO BUILDS YET</b>Same idea, different league.</div>
-  </div>
+  <!-- three boards, one per league, filled by render() -->
+  <div id="boards"></div>
 
   <div class="panel">
     <h2>Next step</h2>
     <div style="font-size:14px">
-      The core logic is done and tested (49 assertions, <code>npm test</code>). It knows
-      the three states, per-league counts, and that <b>form is part of identity</b> —
-      a shadow Azumarill never satisfies a normal build.
-      <br><br>
-      Open <code>SPEC.md</code>, then build <b>M1: add an owned Pokémon</b>.
+      The board is live. Three columns per league, and every state is <b>derived</b> —
+      you never type "buildable". Add builds and owned Pokémon (M1/M2) and the columns
+      sort themselves.
       <br><br>
       Data lives in <code>localStorage["pvp.builds.v1"]</code>. Nothing leaves this device.
-      <div class="legend">
-        <span class="b">built</span><span class="c">buildable</span><span class="m">missing</span>
-      </div>
     </div>
   </div>
 
-  <div class="foot">M0 &middot; single file &middot; no server &middot; your data stays on your device</div>
+  <div class="foot">single file &middot; no server &middot; your data stays on your device</div>
 </div>
 
 <script>
-/* M1 goes here: load state, render, wire the add-owned form.
-   The pure core lives in tests/core.js — inline it (or restructure) when you start. */
+/* =====================================================================
+   CORE — mirrors tests/core.js (which stays the tested source of truth).
+   Keep the two in sync.
+   ===================================================================== */
 const KEY = 'pvp.builds.v1';
+const LEAGUES = ['great', 'ultra', 'master'];
+const LEAGUE_NAMES = { great: 'Great League', ultra: 'Ultra League', master: 'Master League' };
 
+function clean(s) { return String(s || '').trim().toLowerCase(); }
+
+/* Form is part of identity. A shadow Azumarill and a regular one are different
+   competitive Pokemon, so the key is species + form. Empty form = 'normal'. */
+function cleanForm(f) {
+  const c = clean(f).replace(/\s+/g, ' ');
+  return c || 'normal';
+}
+
+function cleanName(s) {
+  const t = String(s || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : '';
+}
+
+function normalizeMoves(list) {
+  const out = [];
+  const seen = new Set();
+  for (const m of Array.isArray(list) ? list : []) {
+    const c = clean(m);
+    if (c && !seen.has(c)) { seen.add(c); out.push(c); }
+  }
+  return out.slice(0, 6);
+}
+
+function normalizeOwned(raw = {}) {
+  const now = Date.now();
+  return {
+    id: String(raw.id || 'own_' + now + '_' + Math.random().toString(36).slice(2, 7)),
+    species: cleanName(raw.species) || 'Unknown',
+    form: cleanForm(raw.form),
+    moves: normalizeMoves(raw.moves),
+    created: Number(raw.created) || now,
+    updated: Number(raw.updated) || now,
+  };
+}
+
+function normalizeBuild(raw = {}) {
+  const now = Date.now();
+  return {
+    id: String(raw.id || 'bld_' + now + '_' + Math.random().toString(36).slice(2, 7)),
+    league: LEAGUES.includes(raw.league) ? raw.league : 'great',
+    species: cleanName(raw.species) || 'Unknown',
+    form: cleanForm(raw.form),
+    fast: clean(raw.fast),
+    charge1: clean(raw.charge1),
+    charge2: clean(raw.charge2),
+    notes: String(raw.notes || '').slice(0, 200),
+    created: Number(raw.created) || now,
+    updated: Number(raw.updated) || now,
+  };
+}
+
+function buildMoves(build) {
+  return normalizeMoves([build.fast, build.charge1, build.charge2]);
+}
+
+function findOwned(species, form, owned) {
+  const key = clean(species), f = cleanForm(form);
+  return (owned || []).find(o => clean(o.species) === key && cleanForm(o.form) === f) || null;
+}
+
+function buildNeeds(build, owned) {
+  const entry = findOwned(build.species, build.form, owned);
+  if (!entry) return buildMoves(build);
+  const have = new Set(normalizeMoves(entry.moves));
+  return buildMoves(build).filter(m => !have.has(m));
+}
+
+function buildStatus(build, owned) {
+  const entry = findOwned(build.species, build.form, owned);
+  if (!entry) return 'missing';
+  return buildNeeds(build, owned).length === 0 ? 'built' : 'buildable';
+}
+
+/* =====================================================================
+   STORAGE
+   ===================================================================== */
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!raw) return { owned: [], builds: [] };
-    return { owned: raw.owned || [], builds: raw.builds || [] };
+    return {
+      owned: (raw.owned || []).map(normalizeOwned),
+      builds: (raw.builds || []).map(normalizeBuild),
+    };
   } catch (e) {
     return { owned: [], builds: [] };
   }
 }
 
-function save(state) {
-  localStorage.setItem(KEY, JSON.stringify(state));
+function save(state) { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+/* =====================================================================
+   RENDER — the board
+   ===================================================================== */
+let state = load();
+const $ = id => document.getElementById(id);
+
+/* innerHTML safety: every interpolated string (species, form, moves, notes) passes
+   through esc(); counts and league names are numbers / hardcoded constants. So a
+   hand-edited localStorage value renders as text and cannot inject markup. */
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
 
-window.PVP = { KEY, load, save };
+function formLabel(build) {
+  return build.form && build.form !== 'normal' ? `<span class="form">${esc(build.form)}</span>` : '';
+}
+
+function buildCard(build, owned, status) {
+  const moves = buildMoves(build).join(' · ');
+  const need = status === 'buildable'
+    ? `<div class="need">needs: ${esc(buildNeeds(build, owned).join(', '))}</div>` : '';
+  const note = build.notes ? `<div class="note">${esc(build.notes)}</div>` : '';
+  return `<div class="build">
+    <div class="nm">${esc(build.species)} ${formLabel(build)}</div>
+    <div class="mv">${esc(moves)}</div>
+    ${need}${note}
+  </div>`;
+}
+
+function column(cls, title, builds, owned, status, emptyText) {
+  const cards = builds.length
+    ? builds.map(b => buildCard(b, owned, status)).join('')
+    : `<div class="none">${emptyText}</div>`;
+  return `<div class="col ${cls}">
+    <h3><span class="dot"></span>${title}<span class="n">${builds.length}</span></h3>
+    ${cards}
+  </div>`;
+}
+
+function renderLeague(league) {
+  const mine = state.builds
+    .filter(b => b.league === league)
+    .sort((a, b) => a.species.localeCompare(b.species));
+  const groups = { built: [], buildable: [], missing: [] };
+  for (const b of mine) groups[buildStatus(b, state.owned)].push(b);
+
+  return `<div class="panel">
+    <h2>${LEAGUE_NAMES[league]}</h2>
+    <div class="count">${mine.length} build${mine.length === 1 ? '' : 's'} &middot;
+      ${groups.built.length} built, ${groups.buildable.length} buildable,
+      ${groups.missing.length} missing</div>
+    <div class="cols">
+      ${column('built', 'Built', groups.built, state.owned, 'built', 'nothing built yet')}
+      ${column('can', 'Buildable', groups.buildable, state.owned, 'buildable', 'nothing to fix')}
+      ${column('miss', 'Missing', groups.missing, state.owned, 'missing', 'nothing missing')}
+    </div>
+  </div>`;
+}
+
+function render() {
+  $('boards').innerHTML = LEAGUES.map(renderLeague).join('');
+}
+
+render();
 </script>
 </body>
 </html>
